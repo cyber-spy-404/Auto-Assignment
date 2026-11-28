@@ -44,3 +44,6 @@ test_temp_*.py
 test_*.png
 temp_*.html
 ~$*.docx
+.agents/
+scratch/
+skills-lock.json
