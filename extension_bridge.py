@@ -49,6 +49,8 @@ class BridgeState:
             self.last_heartbeat_time = time.time()
             self.cached_tabs = data.get("tabs", [])
             self.extension_version = data.get("extensionVersion", "1.0.0")
+            if data.get("user") and isinstance(data["user"], dict) and data["user"].get("username"):
+                self.detected_user = data["user"]
 
     def is_connected(self, max_silence_sec: float = 6.0) -> bool:
         with self.lock:
@@ -104,6 +106,8 @@ class BridgeRequestHandler(BaseHTTPRequestHandler):
 
         elif url_path == "/poll":
             # Chrome extension background worker polls this endpoint for pending tasks
+            with _bridge_state.lock:
+                _bridge_state.last_heartbeat_time = time.time()
             try:
                 task = _bridge_state.command_queue.get(block=False)
             except queue.Empty:
@@ -286,7 +290,16 @@ class ExtensionBridge:
 
     def detect_kaggle_user(self, tab_id: Optional[int] = None, timeout: float = 12.0) -> Dict[str, Any]:
         """Detect the authenticated Kaggle user in the browser."""
+        # Check if already cached from heartbeat
+        cached = self.get_detected_user()
+        if cached and cached.get("username"):
+            return cached
         return self.send_command("DETECT_USER", {"tabId": tab_id}, timeout=timeout)
+
+    def get_detected_user(self) -> Optional[Dict[str, Any]]:
+        """Return the user object received from the latest extension heartbeat, if available."""
+        with _bridge_state.lock:
+            return dict(_bridge_state.detected_user) if _bridge_state.detected_user else None
 
     def fork_notebook(self, tab_id: Optional[int] = None, timeout: float = 15.0) -> Dict[str, Any]:
         """Trigger 'Copy & Edit' on the active Kaggle notebook."""

@@ -22,11 +22,11 @@ function startBridgeLoops() {
   if (pollTimer) clearInterval(pollTimer);
   if (heartbeatTimer) clearInterval(heartbeatTimer);
 
-  // Poll for commands from Python automation every 800ms
-  pollTimer = setInterval(pollCommand, 800);
+  // Poll for commands from Python automation every 600ms
+  pollTimer = setInterval(pollCommand, 600);
 
-  // Send heartbeat and tab updates to Python every 3000ms
-  heartbeatTimer = setInterval(sendHeartbeat, 3000);
+  // Send heartbeat and tab updates to Python every 1500ms
+  heartbeatTimer = setInterval(sendHeartbeat, 1500);
   
   // Initial calls
   sendHeartbeat();
@@ -59,11 +59,19 @@ async function getKaggleTabs() {
 async function sendHeartbeat() {
   try {
     const tabs = await getKaggleTabs();
+    let detectedUser = null;
+    if (tabs.length > 0) {
+      try {
+        detectedUser = await handleDetectUser({});
+      } catch (_) {}
+    }
+
     const payload = {
       timestamp: Date.now(),
       extensionVersion: "1.0.0",
       tabsCount: tabs.length,
-      tabs: tabs
+      tabs: tabs,
+      user: (detectedUser && detectedUser.username) ? detectedUser : null
     };
 
     const controller = new AbortController();
@@ -285,7 +293,42 @@ async function handleDetectUser(params) {
   }
 
   try {
-    const response = await chrome.tabs.sendMessage(targetTab.id, { action: "DETECT_PROFILE" });
+    let response = null;
+    try {
+      response = await chrome.tabs.sendMessage(targetTab.id, { action: "DETECT_PROFILE" });
+    } catch (msgErr) {
+      // Tab might have been opened prior to extension load; dynamically inject content script
+      try {
+        await chrome.scripting.executeScript({
+          target: { tabId: targetTab.id },
+          files: ["content.js"]
+        });
+        response = await chrome.tabs.sendMessage(targetTab.id, { action: "DETECT_PROFILE" });
+      } catch (injErr) {
+        // Fallback: parse clean username directly from tab URL
+        let uMatch = targetTab.url.match(/kaggle\.com\/code\/([a-zA-Z0-9_-]+)/);
+        if (!uMatch) {
+          uMatch = targetTab.url.match(/kaggle\.com\/([a-zA-Z0-9_-]+)/);
+        }
+        if (uMatch) {
+          const user = uMatch[1].trim();
+          const systemSlugs = ['code', 'kernels', 'competitions', 'datasets', 'learn', 'discussions', 'models', 'benchmarks', 'community', 'rankings', 'account', 'signin', 'login', 'register', 'terms', 'privacy', 'docs', 'search', 'work', 'me', 'new', 'active_kaggle_user', 'saptarsi'];
+          if (user && !systemSlugs.includes(user.toLowerCase())) {
+            let disp = (targetTab.title || "").replace(/\| Kaggle/i, "").replace(/- Kaggle/i, "").trim();
+            if (!disp || disp.toLowerCase().includes('notebook') || disp.toLowerCase().includes('editor') || disp.toLowerCase().includes('assignment') || disp.toLowerCase().includes('kaggle')) {
+              disp = user;
+            }
+            return {
+              isLoggedIn: true,
+              username: user,
+              displayName: disp,
+              currentUrl: targetTab.url
+            };
+          }
+        }
+        return { isLoggedIn: false, error: injErr.message };
+      }
+    }
     return response || { isLoggedIn: false };
   } catch (err) {
     return { isLoggedIn: false, error: err.message };

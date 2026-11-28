@@ -317,8 +317,17 @@ class KaggleNotebookAutomator:
                                 "//input[@type='text' and not(@placeholder='Search')]",
                             )
                             if title_inputs:
-                                title_inputs[0].clear()
-                                title_inputs[0].send_keys(spec["title"])
+                                try:
+                                    title_inputs[0].clear()
+                                    title_inputs[0].send_keys(spec["title"])
+                                except Exception:
+                                    driver.execute_script(
+                                        "arguments[0].value = arguments[1]; "
+                                        "arguments[0].dispatchEvent(new Event('input', {bubbles:true})); "
+                                        "arguments[0].dispatchEvent(new Event('change', {bubbles:true}));",
+                                        title_inputs[0],
+                                        spec["title"],
+                                    )
                                 logger.info(f"Renamed notebook title in editor to: '{spec['title']}'")
                                 time.sleep(2)
                         except Exception as e:

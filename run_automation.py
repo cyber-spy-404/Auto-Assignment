@@ -36,6 +36,24 @@ logging.basicConfig(
 logger = logging.getLogger("MLAutomation")
 
 
+def clean_kaggle_username(raw: Optional[str]) -> Optional[str]:
+    """Extracts a clean, single-segment Kaggle username from URLs, paths, or raw inputs."""
+    if not raw:
+        return None
+    s = raw.strip().replace("https://www.kaggle.com/", "").replace("http://www.kaggle.com/", "").strip("/")
+    if s.startswith("code/"):
+        s = s[5:]
+    user = s.split("/")[0].split("?")[0].split("#")[0].strip()
+    system_slugs = {
+        'code', 'kernels', 'competitions', 'datasets', 'learn', 'discussions',
+        'models', 'benchmarks', 'community', 'rankings', 'account', 'signin',
+        'login', 'register', 'terms', 'privacy', 'docs', 'search', 'work', 'me', 'new', 'active_kaggle_user', 'saptarsi'
+    }
+    if user and user.lower() not in system_slugs:
+        return user
+    return None
+
+
 def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Autonomous Pipeline for ML Assignments with Chrome Remote Debugging & Dynamic Kaggle Notebook Linking",
@@ -126,7 +144,14 @@ def parse_arguments() -> argparse.Namespace:
         "--use-extension",
         "--bridge",
         action="store_true",
-        help="Use Chrome Extension Bridge (http://127.0.0.1:8765) for direct communication and live tab capture",
+        default=True,
+        help="Use Chrome Extension Bridge (http://127.0.0.1:8765) for direct communication and live tab capture (enabled by default)",
+    )
+    parser.add_argument(
+        "--no-extension",
+        "--no-bridge",
+        action="store_true",
+        help="Disable automatic Chrome Extension Bridge connection",
     )
     parser.add_argument(
         "--bridge-port",
@@ -459,7 +484,7 @@ def main():
     print("=" * 76)
 
     # -----------------------------------------------------------------------
-    # Step 0: Profile Enumeration or Selection
+    # Step 0: Profile Enumeration & Extension Bridge Auto-Connect
     # -----------------------------------------------------------------------
     detected_udd = args.user_data_dir or ChromeProfileManager.get_chrome_user_data_dir()
     profiles = ChromeProfileManager.list_profiles(detected_udd)
@@ -476,9 +501,42 @@ def main():
         print("To run with a specific profile: python run_automation.py --profile <Folder_or_Name>")
         return
 
+    bridge: Optional[ExtensionBridge] = None
+    is_bridge_connected = False
+    ext_user = None
+
+    if not args.no_extension:
+        try:
+            bridge = ExtensionBridge(port=args.bridge_port)
+            bridge.start()
+            is_bridge_connected = bridge.wait_for_connection(timeout_sec=2.5)
+            if is_bridge_connected:
+                ext_tabs = bridge.list_kaggle_tabs()
+                print(f"      ✓ Connected to Chrome Extension Bridge (v{bridge.extension_version} on port {args.bridge_port})")
+                print(f"      ✓ Detected {len(ext_tabs)} open Kaggle tabs directly in Chrome browser")
+                try:
+                    ext_user = bridge.detect_kaggle_user(timeout=4.0) or bridge.get_detected_user()
+                    if ext_user and ext_user.get("username") and ext_user["username"] != "active_kaggle_user":
+                        print(f"      ✓ Live Kaggle User from Extension: @{ext_user['username']} ({ext_user.get('displayName')})")
+                except Exception:
+                    pass
+            else:
+                logger.debug(f"Chrome Extension Bridge not connected on port {args.bridge_port} (standalone mode)")
+        except Exception as e:
+            logger.debug(f"Could not initialize Chrome Extension Bridge: {e}")
+
+    # Auto-match profile if live user detected from Chrome Extension
+    target_profile = args.profile
+    if not target_profile and ext_user and ext_user.get("username"):
+        for p in profiles:
+            p_hist = ChromeProfileManager.detect_kaggle_user_from_history(detected_udd, p["folder"])
+            if p_hist and p_hist.get("username") == ext_user["username"]:
+                target_profile = p["folder"]
+                break
+
     # Resolve profile
     udd, profile_folder, profile_info = ChromeProfileManager.resolve_profile(
-        identifier=args.profile, user_data_dir=args.user_data_dir
+        identifier=target_profile, user_data_dir=args.user_data_dir
     )
 
     print(f"\n[0/5] Chrome Browser Profile & Remote Debugging Configuration:")
@@ -488,39 +546,23 @@ def main():
         print(f"      - (Note: {len(profiles)} Chrome profiles available. Use --list-profiles or --profile to select)")
 
     # -----------------------------------------------------------------------
-    # Step 0.4: Chrome Extension Bridge Initialization (Optional/Direct)
-    # -----------------------------------------------------------------------
-    bridge: Optional[ExtensionBridge] = None
-    is_bridge_connected = False
-    if args.use_extension:
-        try:
-            bridge = ExtensionBridge(port=args.bridge_port)
-            bridge.start()
-            is_bridge_connected = bridge.wait_for_connection(timeout_sec=2.0)
-            if is_bridge_connected:
-                ext_tabs = bridge.list_kaggle_tabs()
-                print(f"      ✓ Chrome Extension Bridge connected on port {args.bridge_port}")
-                print(f"      ✓ Detected {len(ext_tabs)} open Kaggle tabs directly in Chrome browser")
-            else:
-                print(f"      - Chrome Extension Bridge listening on http://127.0.0.1:{args.bridge_port}")
-                print(f"        (Load unpacked extension in chrome://extensions from 'automation/extension')")
-        except Exception as e:
-            logger.warning(f"Could not initialize Chrome Extension Bridge: {e}")
-
-    # -----------------------------------------------------------------------
     # Step 0.5: Detect User & Dynamic Notebook Links
     # -----------------------------------------------------------------------
     detected_user = None
     detected_author = None
 
     if args.kaggle_user:
-        detected_user = args.kaggle_user.strip()
+        detected_user = clean_kaggle_username(args.kaggle_user)
         print(f"      - Kaggle Account:  @{detected_user} (explicitly specified via --kaggle-user)")
+    elif ext_user and ext_user.get("username") and ext_user["username"] != "active_kaggle_user":
+        detected_user = clean_kaggle_username(ext_user["username"])
+        detected_author = ext_user.get("displayName")
+        print(f"      - Kaggle Account:  @{detected_user} (AUTO-DETECTED via Chrome Extension)")
     elif is_bridge_connected and bridge:
         try:
-            u_info = bridge.detect_kaggle_user(timeout=5.0)
-            if u_info and u_info.get("username"):
-                detected_user = u_info["username"]
+            u_info = bridge.detect_kaggle_user(timeout=4.0) or bridge.get_detected_user()
+            if u_info and u_info.get("username") and u_info["username"] != "active_kaggle_user":
+                detected_user = clean_kaggle_username(u_info["username"])
                 detected_author = u_info.get("displayName")
                 print(f"      - Kaggle Account:  @{detected_user} (AUTO-DETECTED via Chrome Extension)")
         except Exception:
@@ -530,7 +572,7 @@ def main():
         # First check profile's Chrome History directly (zero-lock, fastest, 100% reliable)
         hist_info = ChromeProfileManager.detect_kaggle_user_from_history(udd, profile_folder)
         if hist_info and hist_info.get("username"):
-            detected_user = hist_info["username"]
+            detected_user = clean_kaggle_username(hist_info["username"])
             detected_author = hist_info.get("display_name")
             print(f"      - Kaggle Account:  @{detected_user} (AUTO-DETECTED from profile history)")
         else:
@@ -543,7 +585,7 @@ def main():
                     driver = cs._get_driver()
                     info = ChromeProfileManager.detect_logged_in_kaggle_user(driver, user_data_dir=udd, profile_folder=profile_folder)
                     if info.get("is_logged_in"):
-                        detected_user = info["username"]
+                        detected_user = clean_kaggle_username(info["username"])
                         detected_author = detected_author or info.get("display_name")
                         print(f"      - Kaggle Account:  @{detected_user} (AUTO-DETECTED from Chrome session)")
             except Exception:
@@ -554,8 +596,12 @@ def main():
                 fallback_user = profile_info["email"].split("@")[0].replace(".", "")
             else:
                 fallback_user = "kaggle_user"
-            detected_user = fallback_user
+            detected_user = clean_kaggle_username(fallback_user)
             print(f"      - Kaggle Account:  @{detected_user} (derived from active profile email / fallback)")
+
+    # Sanitize detected author (must not be a URL path or slug)
+    if detected_author and ("/" in detected_author or detected_author.startswith("code")):
+        detected_author = None
 
     # Resolve Author Name dynamically without hardcoding any single name
     if args.author:

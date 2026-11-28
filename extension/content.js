@@ -24,6 +24,26 @@
     }
   });
 
+  const SYSTEM_SLUGS = [
+    'code', 'kernels', 'competitions', 'datasets', 'learn', 'discussions',
+    'models', 'benchmarks', 'community', 'rankings', 'account', 'signin',
+    'login', 'register', 'terms', 'privacy', 'docs', 'search', 'work', 'me', 'new', 'active_kaggle_user'
+  ];
+
+  function cleanUsername(raw) {
+    if (!raw) return null;
+    let s = raw.trim().replace(/^https?:\/\/[^\/]+\//, '').replace(/^\//, '').split('?')[0].split('#')[0];
+    if (s.startsWith('code/')) {
+      s = s.substring(5);
+    }
+    const parts = s.split('/');
+    const user = parts[0].trim();
+    if (user && !SYSTEM_SLUGS.includes(user.toLowerCase())) {
+      return user;
+    }
+    return null;
+  }
+
   /**
    * Inspect Kaggle DOM to find logged-in user profile
    */
@@ -34,19 +54,23 @@
     let isLoggedIn = false;
 
     try {
-      // 1. Try reading from Kaggle avatar or account button in header
+      // 1. Check for logged-in user avatar or profile link in navigation
       const avatarImgs = Array.from(document.querySelectorAll('img[alt*="avatar" i], img[src*="avatars"], header img, nav img'));
       for (const img of avatarImgs) {
         if (img.src && !img.src.includes('default') && (img.src.includes('kaggle-avatars') || img.src.includes('googleusercontent'))) {
           avatarUrl = img.src;
           isLoggedIn = true;
-          // Parent link might contain username e.g. /aswif or /profile
+          
+          if (img.alt && !img.alt.toLowerCase().includes('default')) {
+            const cleanAlt = img.alt.replace(/'s avatar/i, '').replace(/avatar/i, '').trim();
+            if (cleanAlt && !displayName) displayName = cleanAlt;
+          }
+
+          // Parent link might contain /<username> or /code/<username>/...
           const parentLink = img.closest('a');
           if (parentLink && parentLink.getAttribute('href')) {
-            const href = parentLink.getAttribute('href').replace(/^\//, '').split('?')[0];
-            if (href && !['kernels', 'competitions', 'datasets', 'learn', 'discussions'].includes(href)) {
-              username = href;
-            }
+            const cand = cleanUsername(parentLink.getAttribute('href'));
+            if (cand) username = cand;
           }
           break;
         }
@@ -56,35 +80,61 @@
       const profileLinks = Array.from(document.querySelectorAll('a[href^="/"][aria-label*="profile" i], a[data-testid="user-avatar-link"], button[aria-label*="Account" i]'));
       if (profileLinks.length > 0) {
         isLoggedIn = true;
-        const link = profileLinks[0];
-        if (link.getAttribute('href')) {
-          username = link.getAttribute('href').replace(/^\//, '').split('/')[0];
+        for (const link of profileLinks) {
+          const href = link.getAttribute('href');
+          const cand = cleanUsername(href);
+          if (cand && !username) {
+            username = cand;
+            break;
+          }
         }
       }
 
       // 3. Check document metadata / meta tags
       const metaUser = document.querySelector('meta[name="kaggle:user"]');
       if (metaUser && metaUser.content) {
-        username = metaUser.content;
-        isLoggedIn = true;
+        const cand = cleanUsername(metaUser.content);
+        if (cand) {
+          username = cand;
+          isLoggedIn = true;
+        }
       }
 
-      // 4. Check localStorage / sessionStorage for cached identity
+      // 4. Check active URL (e.g. if viewing user's own notebook or profile)
+      if (!username) {
+        const urlCand = cleanUsername(window.location.pathname);
+        if (urlCand && urlCand !== 'saptarsi') {
+          username = urlCand;
+        }
+      }
+
+      // 5. Check localStorage / sessionStorage for cached identity
       for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
         if (key && (key.includes('user') || key.includes('auth') || key.includes('profile'))) {
           try {
             const val = JSON.parse(localStorage.getItem(key));
             if (val && (val.userName || val.username)) {
-              username = username || val.userName || val.username;
-              displayName = displayName || val.displayName;
-              isLoggedIn = true;
+              const cand = cleanUsername(val.userName || val.username);
+              if (cand) {
+                username = username || cand;
+                displayName = displayName || val.displayName;
+                isLoggedIn = true;
+              }
             }
           } catch (_) {}
         }
       }
 
-      // 5. Fallback heuristics: check if "Sign in" or "Register" is present
+      // 6. Check page title if looking at a user profile
+      if (document.title && document.title.includes('| Kaggle')) {
+        const titleParts = document.title.split('|');
+        if (titleParts.length > 1 && !titleParts[0].toLowerCase().includes('notebook') && !titleParts[0].toLowerCase().includes('assignment')) {
+          displayName = displayName || titleParts[0].trim();
+        }
+      }
+
+      // Fallback heuristics: check if "Sign in" or "Register" is present
       const signInBtn = document.querySelector('a[href*="/account/login"], button:has-text("Sign In"), a:has-text("Sign In")');
       if (signInBtn && !username) {
         isLoggedIn = false;
@@ -93,10 +143,11 @@
       console.warn("[Bridge Content] Error detecting profile:", e);
     }
 
+    const cleanUser = cleanUsername(username) || username;
     return {
-      isLoggedIn: Boolean(isLoggedIn || username),
-      username: username || "active_kaggle_user",
-      displayName: displayName || username || "Logged-in User",
+      isLoggedIn: Boolean(isLoggedIn || cleanUser),
+      username: cleanUser || "active_kaggle_user",
+      displayName: displayName || cleanUser || "Logged-in User",
       avatarUrl: avatarUrl,
       currentUrl: window.location.href,
       pageTitle: document.title
