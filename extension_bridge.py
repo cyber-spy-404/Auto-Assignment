@@ -43,6 +43,7 @@ class BridgeState:
         self.cached_tabs: List[Dict[str, Any]] = []
         self.extension_version: str = "Unknown"
         self.detected_user: Dict[str, Any] = {}
+        self.user_links: Dict[str, str] = {}
 
     def update_heartbeat(self, data: Dict[str, Any]):
         with self.lock:
@@ -152,6 +153,12 @@ class BridgeRequestHandler(BaseHTTPRequestHandler):
                 self._send_cors_headers(200)
                 self._write_json({"tabs": tabs})
 
+            elif url_path == "/links":
+                with _bridge_state.lock:
+                    cur_links = dict(_bridge_state.user_links)
+                self._send_cors_headers(200)
+                self._write_json({"links": cur_links})
+
             elif url_path == "/poll":
                 # Chrome extension background worker polls this endpoint for pending tasks
                 with _bridge_state.lock:
@@ -185,6 +192,15 @@ class BridgeRequestHandler(BaseHTTPRequestHandler):
                 _bridge_state.update_heartbeat(body)
                 self._send_cors_headers(200)
                 self._write_json({"acknowledged": True})
+
+            elif url_path == "/links":
+                links_data = body.get("links") if "links" in body else body
+                if isinstance(links_data, dict):
+                    with _bridge_state.lock:
+                        _bridge_state.user_links.update(links_data)
+                    logger.info(f"Received updated public Kaggle links from Chrome: {_bridge_state.user_links}")
+                self._send_cors_headers(200)
+                self._write_json({"acknowledged": True, "count": len(_bridge_state.user_links)})
 
             elif url_path == "/user":
                 user_data = body.get("user") if "user" in body else body
@@ -383,6 +399,28 @@ class ExtensionBridge:
     def fork_notebook(self, tab_id: Optional[int] = None, timeout: float = 15.0) -> Dict[str, Any]:
         """Trigger 'Copy & Edit' on the active Kaggle notebook."""
         return self.send_command("FORK_NOTEBOOK", {"tabId": tab_id}, timeout=timeout)
+
+    def get_user_links(self) -> Dict[str, str]:
+        """Return the dictionary of authentic public links synced by Chrome extension."""
+        with _bridge_state.lock:
+            return dict(_bridge_state.user_links)
+
+    def grab_links_from_chrome(self, timeout: float = 20.0) -> Dict[str, str]:
+        """Request Chrome Extension to inspect all open Kaggle tabs, resolve public notebook URLs, and return them."""
+        logger.info("Requesting Chrome Extension to grab public Kaggle links from browser...")
+        try:
+            data = self.send_command("GRAB_LINKS", {}, timeout=timeout)
+            if isinstance(data, dict):
+                links = data.get("links", data)
+                if isinstance(links, dict) and links:
+                    with _bridge_state.lock:
+                        _bridge_state.user_links.update(links)
+                    return links
+        except Exception as e:
+            logger.debug(f"Direct GRAB_LINKS command note: {e}")
+        # Fallback to whatever user_links were posted to /links
+        with _bridge_state.lock:
+            return dict(_bridge_state.user_links)
 
     def fork_and_rename_all(self, timeout: float = 90.0) -> Dict[str, Any]:
         """Instruct the Chrome Extension to navigate each reference notebook in the browser, execute 'Copy & Edit', rename titles, and capture screenshots."""

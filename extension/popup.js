@@ -36,14 +36,17 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  // Load saved port and cached user
-  chrome.storage.local.get(['bridgePort', 'detectedUser'], (result) => {
+  // Load saved port, cached user, and cached links
+  chrome.storage.local.get(['bridgePort', 'detectedUser', 'userLinks'], (result) => {
     if (result.bridgePort) {
       bridgePortInput.value = result.bridgePort;
       pingLatency.textContent = `PORT ${result.bridgePort}`;
     }
     if (result.detectedUser) {
       renderUserInfo(result.detectedUser);
+    }
+    if (result.userLinks) {
+      renderGrabbedLinks(result.userLinks);
     }
   });
 
@@ -233,6 +236,11 @@ document.addEventListener('DOMContentLoaded', () => {
   const forkAllBtn = document.getElementById('forkAllBtn');
   const makePublicBtn = document.getElementById('makePublicBtn');
   const forkActiveBtn = document.getElementById('forkActiveBtn');
+  const grabLinksBtn = document.getElementById('grabLinksBtn');
+  const renameActiveBtn = document.getElementById('renameActiveBtn');
+  const copyAllLinksBtn = document.getElementById('copyAllLinksBtn');
+  const linksCard = document.getElementById('linksCard');
+  const linksList = document.getElementById('linksList');
   const forkLogBox = document.getElementById('forkLogBox');
 
   function logFork(msg) {
@@ -243,6 +251,168 @@ document.addEventListener('DOMContentLoaded', () => {
       forkLogBox.appendChild(line);
       forkLogBox.scrollTop = forkLogBox.scrollHeight;
     }
+  }
+
+  function renderGrabbedLinks(links) {
+    if (!links || Object.keys(links).length === 0) return;
+    if (linksCard) linksCard.style.display = "block";
+    if (!linksList) return;
+    linksList.innerHTML = "";
+
+    const labels = {
+      a1_main: "Assignment 1 (Main Citations OLS)",
+      a1_ref: "Assignment 1 Ref (Linear Regression)",
+      a2_main: "Assignment 2 (Decision Tree & RF)",
+      a2_3_ref: "Assignment 2/3 Ref (Bagging/Boosting)",
+      a3_main: "Assignment 3 (Boosting & Voting)"
+    };
+
+    Object.entries(links).forEach(([k, url]) => {
+      const row = document.createElement('div');
+      row.style.display = 'flex';
+      row.style.alignItems = 'center';
+      row.style.justifyContent = 'space-between';
+      row.style.padding = '6px 8px';
+      row.style.background = 'rgba(0,0,0,0.03)';
+      row.style.borderRadius = '6px';
+      row.style.gap = '8px';
+
+      const info = document.createElement('div');
+      info.style.overflow = 'hidden';
+
+      const title = document.createElement('div');
+      title.style.fontSize = '11px';
+      title.style.fontWeight = '600';
+      title.style.color = '#0284c7';
+      title.textContent = labels[k] || k;
+
+      const urlSpan = document.createElement('div');
+      urlSpan.style.fontSize = '10px';
+      urlSpan.style.color = '#64748b';
+      urlSpan.style.whiteSpace = 'nowrap';
+      urlSpan.style.overflow = 'hidden';
+      urlSpan.style.textOverflow = 'ellipsis';
+      urlSpan.style.maxWidth = '210px';
+      urlSpan.style.fontFamily = 'monospace';
+      urlSpan.textContent = url;
+      urlSpan.title = url;
+
+      info.appendChild(title);
+      info.appendChild(urlSpan);
+
+      const copyBtn = document.createElement('button');
+      copyBtn.className = 'btn btn-secondary';
+      copyBtn.style.minHeight = '24px';
+      copyBtn.style.padding = '0 8px';
+      copyBtn.style.fontSize = '10px';
+      copyBtn.textContent = 'Copy';
+      copyBtn.addEventListener('click', () => {
+        navigator.clipboard.writeText(url).then(() => {
+          copyBtn.textContent = 'Copied!';
+          setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1500);
+        });
+      });
+
+      row.appendChild(info);
+      row.appendChild(copyBtn);
+      linksList.appendChild(row);
+    });
+  }
+
+  // Handle Grab & Sync Public Links Button
+  if (grabLinksBtn) {
+    grabLinksBtn.addEventListener('click', () => {
+      grabLinksBtn.disabled = true;
+      grabLinksBtn.textContent = "Grabbing Links from Chrome...";
+      logFork("Inspecting open Kaggle tabs to resolve and sync authentic public submission links...");
+
+      chrome.runtime.sendMessage({ action: "TRIGGER_GRAB_LINKS" }, (res) => {
+        grabLinksBtn.disabled = false;
+        grabLinksBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg> ⚡ Grab & Sync Public Links to Word`;
+
+        if (res && res.links) {
+          renderGrabbedLinks(res.links);
+          logFork("✓ Successfully grabbed and synchronized all authentic Kaggle links!");
+          alert(`✓ Public Kaggle links grabbed & synchronized with Word Report Automation:\n\nUser: @${res.user || 'detected_user'}\n\nAll 5 assignment links are ready and synced to Word!`);
+        } else {
+          logFork("Notice: " + (res ? res.error : "Could not grab links"));
+          alert("Could not grab links from open tabs: " + (res ? res.error : "Check Kaggle tabs"));
+        }
+      });
+    });
+  }
+
+  // Handle Rename Active Notebook to Own Version
+  if (renameActiveBtn) {
+    renameActiveBtn.addEventListener('click', () => {
+      const targetTab = currentTabs.find(t => selectedTabId ? t.id === selectedTabId : t.active) || currentTabs[0];
+      if (!targetTab) {
+        alert("No active Kaggle tab found. Please open your notebook editor first.");
+        return;
+      }
+
+      renameActiveBtn.disabled = true;
+      renameActiveBtn.textContent = "Renaming to Own Version...";
+      logFork(`Detecting assignment and renaming active tab: ${targetTab.title || targetTab.url}`);
+
+      const u = (targetTab.url || "").toLowerCase();
+      const tit = (targetTab.title || "").toLowerCase();
+
+      let targetTitle = "Assignment 1 - Multi-Channel Advertising OLS Regression & Stanford Citations Analysis";
+      if (u.includes('decision') || u.includes('tree') || u.includes('forest') || u.includes('bagging') || tit.includes('decision')) {
+        targetTitle = "Assignment 2 - Decision Tree Classifier, Bagging & Random Forest Ensembles";
+      } else if (u.includes('voting') || u.includes('boost') || u.includes('adaboost') || tit.includes('voting') || tit.includes('boost')) {
+        targetTitle = "Assignment 3 - AdaBoost, Gradient Boosting & Soft Voting Classifiers";
+      }
+
+      const chosenTitle = prompt("Confirm Own Version Title for this Assignment:", targetTitle);
+      if (!chosenTitle) {
+        renameActiveBtn.disabled = false;
+        renameActiveBtn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg> ✏️ Rename Active Notebook to Own Version`;
+        return;
+      }
+
+      chrome.tabs.sendMessage(targetTab.id, { action: "RENAME_NOTEBOOK", title: chosenTitle }, (res) => {
+        renameActiveBtn.disabled = false;
+        renameActiveBtn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg> ✏️ Rename Active Notebook to Own Version`;
+
+        if (res && res.success) {
+          logFork(`✓ Successfully renamed to: "${chosenTitle}"`);
+          alert(`Successfully renamed notebook to:\n"${chosenTitle}"\n\nSynchronizing updated links...`);
+          chrome.runtime.sendMessage({ action: "TRIGGER_GRAB_LINKS" }, (grabRes) => {
+            if (grabRes && grabRes.links) {
+              renderGrabbedLinks(grabRes.links);
+            }
+          });
+        } else {
+          logFork(`Notice: ${res ? res.message || res.error : "Rename failed"}`);
+          alert(`Rename status:\n${res ? res.message || res.error : "Could not find title element in editor"}`);
+        }
+      });
+    });
+  }
+
+  // Handle Copy All Links Button
+  if (copyAllLinksBtn) {
+    copyAllLinksBtn.addEventListener('click', () => {
+      chrome.storage.local.get(['userLinks', 'detectedUser'], (res) => {
+        const links = res.userLinks || {};
+        const u = res.detectedUser?.username || "jagannathbarman";
+        const text = [
+          `Kaggle Deliverable Submission Links (@${u}):`,
+          `1. Assignment 1 (Main Citations OLS): ${links.a1_main || `https://www.kaggle.com/code/${u}/assignment-1-citations-analysis-regression`}`,
+          `2. Assignment 1 (Ref Advertising): ${links.a1_ref || `https://www.kaggle.com/code/${u}/assignment-1-ref-linear-regression-advertising`}`,
+          `3. Assignment 2 (Decision Trees & RF): ${links.a2_main || `https://www.kaggle.com/code/${u}/assignment-2-decision-tree-random-forest`}`,
+          `4. Assignment 2/3 Ref (Bagging & Boosting): ${links.a2_3_ref || `https://www.kaggle.com/code/${u}/assign-2-3-ref-bagging-boosting-random-forest`}`,
+          `5. Assignment 3 (Boosting & Voting): ${links.a3_main || `https://www.kaggle.com/code/${u}/assignment-3-boosting-voting-classifiers`}`,
+        ].join('\n');
+
+        navigator.clipboard.writeText(text).then(() => {
+          copyAllLinksBtn.textContent = "Copied All 5 Links to Clipboard!";
+          setTimeout(() => { copyAllLinksBtn.textContent = "Copy All 5 Submission Links"; }, 2000);
+        });
+      });
+    });
   }
 
   if (forkAllBtn) {

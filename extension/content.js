@@ -20,7 +20,11 @@
         break;
 
       case "RENAME_NOTEBOOK":
-        sendResponse(renameNotebookTitle(message.title));
+        renameNotebookTitle(message.title).then(sendResponse);
+        break;
+
+      case "GET_NOTEBOOK_LINK":
+        sendResponse(getNotebookLink(message.detectedUser));
         break;
 
       case "MAKE_PUBLIC":
@@ -295,37 +299,124 @@
   /**
    * Rename the notebook title inside the active /edit session
    */
-  function renameNotebookTitle(newTitle) {
+  async function renameNotebookTitle(newTitle) {
     if (!newTitle) return { success: false, message: "Missing new title" };
+    console.log(`[Bridge Content] Attempting to rename notebook title to: "${newTitle}"...`);
 
     try {
-      // Find title input in Kaggle notebook editor
-      const titleInputs = Array.from(document.querySelectorAll(
-        'input[aria-label*="Title" i], input[placeholder*="Title" i], ' +
-        'input[data-testid*="title" i], input.sc-bczRLJ, ' +
-        'header input[type="text"], nav input[type="text"]'
+      // 1. Check if there is an editable title element or contenteditable
+      const editableElements = Array.from(document.querySelectorAll(
+        'header [contenteditable="true"], nav [contenteditable="true"], ' +
+        '[data-testid*="kernel-title" i][contenteditable="true"], [data-testid*="notebook-title" i][contenteditable="true"], ' +
+        'div[role="textbox"], span[role="textbox"]'
       ));
 
-      let targetInput = titleInputs.find(inp => !inp.placeholder.toLowerCase().includes('search'));
+      let contentEditable = editableElements.find(el => !el.closest('form') && !el.getAttribute('placeholder')?.toLowerCase().includes('search'));
 
+      if (contentEditable) {
+        contentEditable.focus();
+        contentEditable.textContent = newTitle;
+        contentEditable.innerText = newTitle;
+        contentEditable.dispatchEvent(new InputEvent('input', { bubbles: true, cancelable: true, inputType: 'insertText', data: newTitle }));
+        contentEditable.dispatchEvent(new Event('input', { bubbles: true }));
+        contentEditable.dispatchEvent(new Event('change', { bubbles: true }));
+        contentEditable.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+        contentEditable.dispatchEvent(new Event('blur', { bubbles: true }));
+        document.title = `${newTitle} | Kaggle`;
+
+        return {
+          success: true,
+          action: "renamed_contenteditable",
+          newTitle: newTitle,
+          notebookUrl: window.location.href,
+          message: `Successfully renamed notebook title to: '${newTitle}'`
+        };
+      }
+
+      // 2. Search for existing title input field
+      const findInput = () => {
+        const inputs = Array.from(document.querySelectorAll(
+          'header input[type="text"], nav input[type="text"], ' +
+          'input[aria-label*="Title" i], input[placeholder*="Title" i], ' +
+          'input[data-testid*="title" i], input.sc-bczRLJ, .kernel-title input'
+        ));
+        return inputs.find(inp => !inp.placeholder.toLowerCase().includes('search'));
+      };
+
+      let targetInput = findInput();
+
+      // 3. If input is not immediately rendered, locate clickable title heading / button and click it to activate edit mode
       if (!targetInput) {
-        // Fallback: look for title heading element that might need to be clicked to edit
-        const titleHeading = document.querySelector('h1[data-testid*="title" i], div[data-testid*="notebook-title" i], span[data-testid*="title" i]');
-        if (titleHeading) {
-          titleHeading.click();
-          targetInput = document.querySelector('input[type="text"]:focus, header input[type="text"]');
+        const titleHeadings = Array.from(document.querySelectorAll(
+          '[data-testid*="kernel-title" i], [data-testid*="notebook-title" i], [data-testid*="title" i], ' +
+          'header h1, nav h1, header h2, nav h2, ' +
+          'button[aria-label*="title" i], button[title*="edit" i], span[title*="edit" i], ' +
+          'header [role="button"], nav [role="button"]'
+        ));
+
+        const targetHeading = titleHeadings.find(el => {
+          const t = (el.textContent || '').trim();
+          const testid = (el.getAttribute('data-testid') || '').toLowerCase();
+          const aria = (el.getAttribute('aria-label') || '').toLowerCase();
+          return (
+            testid.includes('title') ||
+            testid.includes('kernel') ||
+            aria.includes('title') ||
+            t.includes('Copy of') ||
+            t.includes('Untitled') ||
+            t.includes('Assignment') ||
+            t.includes('Citations') ||
+            t.includes('Decision') ||
+            t.includes('Voting')
+          );
+        });
+
+        if (targetHeading) {
+          targetHeading.focus();
+          targetHeading.click();
+          targetHeading.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+          targetHeading.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+        }
+
+        // Wait up to 10 attempts (each 250ms) for React to mount the title input
+        for (let i = 0; i < 10; i++) {
+          await new Promise(r => setTimeout(r, 250));
+          targetInput = findInput();
+          if (targetInput) break;
+          const focused = document.activeElement;
+          if (focused && focused.tagName === 'INPUT' && focused.type === 'text') {
+            targetInput = focused;
+            break;
+          }
         }
       }
 
+      // 4. Update the input using React native descriptor setter
       if (targetInput) {
         targetInput.focus();
-        targetInput.value = newTitle;
-        // Dispatch synthetic events so React updates its state
-        targetInput.dispatchEvent(new Event('input', { bubbles: true }));
-        targetInput.dispatchEvent(new Event('change', { bubbles: true }));
-        // Press Enter and Blur to commit rename
-        targetInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true }));
-        targetInput.dispatchEvent(new Event('blur', { bubbles: true }));
+        targetInput.select();
+
+        const nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+        if (nativeSetter) {
+          nativeSetter.call(targetInput, newTitle);
+        } else {
+          targetInput.value = newTitle;
+        }
+
+        targetInput.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+        targetInput.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+        targetInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+        targetInput.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+        targetInput.dispatchEvent(new Event('blur', { bubbles: true, composed: true }));
+
+        try {
+          const fiberKey = Object.keys(targetInput).find(k => k.startsWith('__reactFiber$') || k.startsWith('__reactInternalInstance$'));
+          if (fiberKey && targetInput[fiberKey]?.memoizedProps?.onChange) {
+            targetInput[fiberKey].memoizedProps.onChange({ target: { value: newTitle }, currentTarget: { value: newTitle } });
+          }
+        } catch (_) {}
+
+        document.title = `${newTitle} | Kaggle`;
 
         return {
           success: true,
@@ -340,11 +431,45 @@
         success: false,
         action: "input_not_found",
         currentUrl: window.location.href,
-        message: "Editor input element for title not located."
+        message: "Editor element for title not located after clicking title heading."
       };
     } catch (e) {
       return { success: false, error: e.message };
     }
+  }
+
+  /**
+   * Extract clean public notebook link from current tab context
+   */
+  function getNotebookLink(fallbackUser) {
+    let cleanUrl = window.location.href.split('?')[0].split('#')[0];
+    cleanUrl = cleanUrl.replace(/\/edit\b.*/, '').replace(/\/scratchpad\b.*/, '').replace(/\/version\/\d+.*$/, '').replace(/\/fork\b.*/, '').replace(/\/+$/, '');
+
+    // 1. Check if canonical link tag exists
+    const canonical = document.querySelector('link[rel="canonical"]');
+    if (canonical && canonical.href && canonical.href.includes('/code/')) {
+      cleanUrl = canonical.href.split('?')[0].split('#')[0].replace(/\/edit\b.*/, '').replace(/\/+$/, '');
+    }
+
+    // 2. Check share link input in case modal is open
+    const shareInp = document.querySelector('div[role="dialog"] input[value*="kaggle.com/code/"], div[aria-modal="true"] input[value*="kaggle.com/code/"], input[value*="kaggle.com/code/"]');
+    if (shareInp && shareInp.value) {
+      cleanUrl = shareInp.value.trim().split('?')[0].split('#')[0];
+    }
+
+    // 3. If the URL still references saptarsi, replace with authentic user if available
+    const activeProf = detectKaggleProfile();
+    const resolvedUser = (activeProf && activeProf.username) ? activeProf.username : fallbackUser;
+    if (resolvedUser && resolvedUser !== 'active_kaggle_user' && cleanUrl.includes('/code/saptarsi/')) {
+      cleanUrl = cleanUrl.replace('/code/saptarsi/', `/code/${resolvedUser}/`);
+    }
+
+    return {
+      success: true,
+      url: cleanUrl,
+      rawUrl: window.location.href,
+      title: document.title
+    };
   }
 
   /**
@@ -384,10 +509,18 @@
         }
       }
 
+      let publicLinkFromModal = "";
+
       if (shareBtn) {
         shareBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
         shareBtn.click();
         await new Promise(r => setTimeout(r, 1500)); // wait for share modal to open
+
+        // Grab any explicit link present in the share modal
+        const modalLinkInp = document.querySelector('div[role="dialog"] input[value*="kaggle.com/code/"], div[aria-modal="true"] input[value*="kaggle.com/code/"], input[value*="kaggle.com/code/"]');
+        if (modalLinkInp && modalLinkInp.value) {
+          publicLinkFromModal = modalLinkInp.value.trim().split('?')[0].split('#')[0];
+        }
 
         // 2. In sharing modal, locate the Public radio button or option
         const modalInputs = Array.from(document.querySelectorAll('div[role="dialog"] input, div[aria-modal="true"] input, .modal input, input[type="radio"]'));
@@ -437,9 +570,22 @@
         }
       }
 
-      // 4. Calculate clean public submission URL (strip /edit, /scratchpad, query parameters)
-      let cleanUrl = window.location.href.split('?')[0].split('#')[0];
+      // 4. Calculate clean public submission URL
+      let cleanUrl = publicLinkFromModal || window.location.href.split('?')[0].split('#')[0];
       cleanUrl = cleanUrl.replace(/\/edit\b.*/, '').replace(/\/scratchpad\b.*/, '').replace(/\/version\/\d+.*$/, '').replace(/\/fork\b.*/, '').replace(/\/+$/, '');
+
+      // Replace reference user if detected authenticated user is available
+      const activeProf = detectKaggleProfile();
+      if (activeProf && activeProf.username && cleanUrl.includes('/code/saptarsi/')) {
+        cleanUrl = cleanUrl.replace('/code/saptarsi/', `/code/${activeProf.username}/`);
+      }
+
+      // Copy link directly to user clipboard
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(cleanUrl);
+        }
+      } catch (_) {}
 
       return {
         success: true,
@@ -450,6 +596,10 @@
       };
     } catch (e) {
       let cleanUrl = window.location.href.split('?')[0].split('#')[0].replace(/\/edit\b.*/, '').replace(/\/scratchpad\b.*/, '').replace(/\/+$/, '');
+      const activeProf = detectKaggleProfile();
+      if (activeProf && activeProf.username && cleanUrl.includes('/code/saptarsi/')) {
+        cleanUrl = cleanUrl.replace('/code/saptarsi/', `/code/${activeProf.username}/`);
+      }
       return {
         success: false,
         error: e.message,

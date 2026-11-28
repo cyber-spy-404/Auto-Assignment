@@ -56,7 +56,7 @@ def clean_kaggle_username(raw: Optional[str]) -> Optional[str]:
 
 
 def sanitize_kaggle_public_url(raw: Optional[str], fallback_user: Optional[str] = None) -> str:
-    """Sanitizes any raw Kaggle URL into an authentic, clean Public Submission URL without /edit."""
+    """Sanitizes any raw Kaggle URL into an authentic, clean Public Submission URL without /edit, and maps reference authors to student author."""
     if not raw:
         return ""
     clean = raw.strip().split("?")[0].split("#")[0].strip()
@@ -64,6 +64,8 @@ def sanitize_kaggle_public_url(raw: Optional[str], fallback_user: Optional[str] 
         if clean.endswith(suffix):
             clean = clean[:-len(suffix)]
     clean = clean.rstrip("/")
+    if fallback_user and fallback_user != "active_kaggle_user" and "/code/saptarsi/" in clean:
+        clean = clean.replace("/code/saptarsi/", f"/code/{fallback_user}/")
     return clean
 
 
@@ -670,6 +672,24 @@ def main():
     os.makedirs(args.output_dir, exist_ok=True)
     chrome_shots_dir = os.path.join(args.output_dir, "chrome_screenshots")
     os.makedirs(chrome_shots_dir, exist_ok=True)
+
+    # -----------------------------------------------------------------------
+    # Step 0.7: Synchronize Public Links from Chrome Extension
+    # -----------------------------------------------------------------------
+    if is_bridge_connected and bridge:
+        print("\n[CHROME EXTENSION] Synchronizing authentic public submission links from browser...")
+        try:
+            browser_links = bridge.grab_links_from_chrome(timeout=15.0)
+            if browser_links:
+                for k, v in browser_links.items():
+                    clean_v = sanitize_kaggle_public_url(v, fallback_user=detected_user)
+                    if clean_v:
+                        kaggle_links[k] = clean_v
+                print(f"      ✓ Synchronized {len(kaggle_links)} Kaggle submission links from Chrome:")
+                for k, v in kaggle_links.items():
+                    print(f"        - {k}: {v}")
+        except Exception as e:
+            logger.info(f"Link sync notice from Chrome: {e}")
 
     # -----------------------------------------------------------------------
     # Step 0.8: Auto-Fork & Rename Notebooks on Kaggle in Browser

@@ -326,18 +326,40 @@ class KaggleNotebookAutomator:
                             "//input[starts-with(@aria-label, 'Title:') or contains(@aria-label, 'Title') or @placeholder='Title'] | "
                             "//input[@type='text' and not(@placeholder='Search')]",
                         )
-                        if title_inputs:
-                            try:
-                                title_inputs[0].clear()
-                                title_inputs[0].send_keys(spec["title"])
-                            except Exception:
-                                driver.execute_script(
-                                    "arguments[0].value = arguments[1]; "
-                                    "arguments[0].dispatchEvent(new Event('input', {bubbles:true})); "
-                                    "arguments[0].dispatchEvent(new Event('change', {bubbles:true}));",
-                                    title_inputs[0],
-                                    spec["title"],
+                        if not title_inputs:
+                            # Click title heading to activate edit input
+                            headings = driver.find_elements(
+                                By.XPATH,
+                                "//*[@data-testid='kernel-title' or @data-testid='notebook-title' or contains(@aria-label, 'Title') or contains(@class, 'title') or contains(text(), 'Copy of')]"
+                            )
+                            if headings:
+                                try:
+                                    headings[0].click()
+                                except Exception:
+                                    driver.execute_script("arguments[0].dispatchEvent(new MouseEvent('click', {bubbles:true}));", headings[0])
+                                time.sleep(0.5)
+                                title_inputs = driver.find_elements(
+                                    By.XPATH,
+                                    "//header//input[@type='text'] | //nav//input[@type='text'] | //input[starts-with(@aria-label, 'Title:') or contains(@aria-label, 'Title') or @placeholder='Title'] | //input[@type='text' and not(@placeholder='Search')]"
                                 )
+
+                        if title_inputs:
+                            driver.execute_script("""
+                                var el = arguments[0];
+                                var val = arguments[1];
+                                el.focus();
+                                var setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value');
+                                if (setter && setter.set) {
+                                    setter.set.call(el, val);
+                                } else {
+                                    el.value = val;
+                                }
+                                el.dispatchEvent(new Event('input', {bubbles: true, composed: true}));
+                                el.dispatchEvent(new Event('change', {bubbles: true, composed: true}));
+                                el.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', keyCode: 13, bubbles: true}));
+                                el.dispatchEvent(new Event('blur', {bubbles: true, composed: true}));
+                                document.title = val + ' | Kaggle';
+                            """, title_inputs[0], spec["title"])
                             logger.info(f"Renamed notebook title in editor to: '{spec['title']}'")
                             time.sleep(2)
                     except Exception as e:

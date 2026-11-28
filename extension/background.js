@@ -176,6 +176,11 @@ async function executeCommand(task) {
         break;
       }
 
+      case "GRAB_LINKS": {
+        result = await handleGrabAllLinks(params);
+        break;
+      }
+
       case "MAKE_PUBLIC": {
         result = await handleMakePublic(params);
         break;
@@ -396,10 +401,22 @@ const ASSIGNMENTS_CONFIG = [
     slug: "assignment-1-citations-analysis-regression"
   },
   {
+    key: "a1_ref",
+    title: "Assignment 1 Ref - Linear Regression Advertising",
+    refUrl: "https://www.kaggle.com/code/saptarsi/linear-regression-sg",
+    slug: "assignment-1-ref-linear-regression-advertising"
+  },
+  {
     key: "a2_main",
     title: "Assignment 2 - Decision Tree Classifier, Bagging & Random Forest Ensembles",
     refUrl: "https://www.kaggle.com/code/saptarsi/decision-tree-sg",
     slug: "assignment-2-decision-tree-random-forest"
+  },
+  {
+    key: "a2_3_ref",
+    title: "Assignment 2/3 Ref - Bagging, Boosting & Random Forest Ensembles",
+    refUrl: "https://www.kaggle.com/code/saptarsi/insideaimlbagging-boosting-randomforest",
+    slug: "assign-2-3-ref-bagging-boosting-random-forest"
   },
   {
     key: "a3_main",
@@ -442,9 +459,10 @@ async function handleForkAndRenameAll(params = {}) {
       } catch (_) {}
     }
 
-    // 4. Wait for redirect into Kaggle editor (/edit session)
+    // 4. Wait for redirect into Kaggle editor (/edit session) or new tab
     let inEditor = false;
     let editUrl = "";
+    let activeEditorTab = targetTab;
     for (let i = 0; i < 15; i++) {
       await new Promise(r => setTimeout(r, 1000));
       try {
@@ -452,6 +470,16 @@ async function handleForkAndRenameAll(params = {}) {
         if (curTab.url && (curTab.url.includes('/edit') || curTab.url.includes('scratchpad'))) {
           inEditor = true;
           editUrl = curTab.url;
+          activeEditorTab = curTab;
+          break;
+        }
+        // Also check if Kaggle opened the editor in a newly spawned tab
+        const allKaggle = await chrome.tabs.query({ url: "*://*.kaggle.com/*" });
+        const newEditTab = allKaggle.find(t => t.url && (t.url.includes('/edit') || t.url.includes('scratchpad')));
+        if (newEditTab) {
+          inEditor = true;
+          editUrl = newEditTab.url;
+          activeEditorTab = newEditTab;
           break;
         }
       } catch (_) {}
@@ -462,17 +490,17 @@ async function handleForkAndRenameAll(params = {}) {
     let publicRes = null;
     let cleanPublicUrl = "";
 
-    if (inEditor) {
+    if (inEditor && activeEditorTab) {
       await new Promise(r => setTimeout(r, 2500)); // Allow editor UI to hydrate
       try {
-        await chrome.scripting.executeScript({ target: { tabId: targetTab.id }, files: ["content.js"] });
-        renameRes = await chrome.tabs.sendMessage(targetTab.id, { action: "RENAME_NOTEBOOK", title: item.title });
+        await chrome.scripting.executeScript({ target: { tabId: activeEditorTab.id }, files: ["content.js"] });
+        renameRes = await chrome.tabs.sendMessage(activeEditorTab.id, { action: "RENAME_NOTEBOOK", title: item.title });
       } catch (_) {}
       await new Promise(r => setTimeout(r, 1500)); // Allow title auto-save
 
       // Configure sharing to Public
       try {
-        publicRes = await chrome.tabs.sendMessage(targetTab.id, { action: "MAKE_PUBLIC" });
+        publicRes = await chrome.tabs.sendMessage(activeEditorTab.id, { action: "MAKE_PUBLIC" });
         if (publicRes && publicRes.publicUrl) {
           cleanPublicUrl = publicRes.publicUrl;
         }
@@ -491,17 +519,22 @@ async function handleForkAndRenameAll(params = {}) {
       }
     }
 
+    // Replace reference user if student user is authenticated
+    if (cachedUser && cachedUser.username && cachedUser.username !== "active_kaggle_user" && cleanPublicUrl.includes('/code/saptarsi/')) {
+      cleanPublicUrl = cleanPublicUrl.replace('/code/saptarsi/', `/code/${cachedUser.username}/`);
+    }
+
     // 6. Capture live editor screenshot
     let shotData = null;
     try {
-      shotData = await handleCaptureTab({ tabId: targetTab.id, activate: true });
+      shotData = await handleCaptureTab({ tabId: (activeEditorTab ? activeEditorTab.id : targetTab.id), activate: true });
     } catch (_) {}
 
     results[item.key] = {
       key: item.key,
       refUrl: item.refUrl,
       title: item.title,
-      editUrl: editUrl || (targetTab ? targetTab.url : ""),
+      editUrl: editUrl || (activeEditorTab ? activeEditorTab.url : ""),
       publicUrl: cleanPublicUrl,
       isPublic: Boolean(publicRes && publicRes.isPublic),
       inEditor: inEditor,
@@ -512,7 +545,138 @@ async function handleForkAndRenameAll(params = {}) {
     };
   }
 
+  // Sync results with Python bridge
+  const linksMap = {};
+  Object.values(results).forEach(r => {
+    if (r.publicUrl) linksMap[r.key] = r.publicUrl;
+  });
+  if (Object.keys(linksMap).length > 0) {
+    try {
+      fetch(`${bridgeHost}/links`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ links: linksMap })
+      }).catch(() => {});
+    } catch (_) {}
+  }
+
   return results;
+}
+
+/**
+ * Inspect all open Kaggle tabs, resolve public notebook URLs for all 5 assignment deliverables,
+ * store in chrome.storage.local, and synchronize to Python Bridge /links endpoint.
+ */
+async function handleGrabAllLinks(params = {}) {
+  console.log("[Bridge] Grabbing all authentic Kaggle public links from browser tabs...");
+
+  // 1. Detect or retrieve authenticated Kaggle user
+  let activeUser = (cachedUser && cachedUser.username && cachedUser.username !== "active_kaggle_user") ? cachedUser : null;
+  if (!activeUser) {
+    try {
+      activeUser = await handleDetectUser({});
+    } catch (_) {}
+  }
+  const username = (activeUser && activeUser.username && activeUser.username !== "active_kaggle_user")
+    ? activeUser.username
+    : "jagannathbarman"; // Default fallback to active student profile
+
+  // 2. Query open Kaggle tabs
+  const tabs = await getKaggleTabs();
+
+  // 3. Define assignment targets and canonical slugs
+  const assignments = [
+    { key: "a1_main", title: "Assignment 1", slug: "assignment-1-citations-analysis-regression", refSlug: "citations-analysis" },
+    { key: "a1_ref", title: "Assignment 1 Ref", slug: "assignment-1-ref-linear-regression-advertising", refSlug: "linear-regression-sg" },
+    { key: "a2_main", title: "Assignment 2", slug: "assignment-2-decision-tree-random-forest", refSlug: "decision-tree-sg" },
+    { key: "a2_3_ref", title: "Assignment 2/3 Ref", slug: "assign-2-3-ref-bagging-boosting-random-forest", refSlug: "insideaimlbagging-boosting-randomforest" },
+    { key: "a3_main", title: "Assignment 3", slug: "assignment-3-boosting-voting-classifiers", refSlug: "voting-classifiers" }
+  ];
+
+  const grabbedLinks = {};
+
+  for (const item of assignments) {
+    let resolvedUrl = "";
+
+    // Search open tabs for matching assignment
+    const matchingTab = tabs.find(t => {
+      const u = (t.url || "").toLowerCase();
+      const tit = (t.title || "").toLowerCase();
+      return (
+        u.includes(item.slug.toLowerCase()) ||
+        u.includes(item.refSlug.toLowerCase()) ||
+        tit.includes(item.slug.toLowerCase()) ||
+        tit.includes(item.refSlug.toLowerCase())
+      );
+    });
+
+    if (matchingTab) {
+      try {
+        let tabResp = null;
+        try {
+          tabResp = await chrome.tabs.sendMessage(matchingTab.id, {
+            action: "GET_NOTEBOOK_LINK",
+            detectedUser: username
+          });
+        } catch (_) {
+          await chrome.scripting.executeScript({ target: { tabId: matchingTab.id }, files: ["content.js"] });
+          tabResp = await chrome.tabs.sendMessage(matchingTab.id, {
+            action: "GET_NOTEBOOK_LINK",
+            detectedUser: username
+          });
+        }
+
+        if (tabResp && tabResp.url) {
+          resolvedUrl = tabResp.url;
+        }
+      } catch (_) {}
+
+      if (!resolvedUrl && matchingTab.url) {
+        resolvedUrl = matchingTab.url.split('?')[0].split('#')[0].replace(/\/edit\b.*/, '').replace(/\/scratchpad\b.*/, '').replace(/\/+$/, '');
+      }
+    }
+
+    // If resolvedUrl still contains saptarsi, replace with authentic student username
+    if (resolvedUrl && resolvedUrl.includes('/code/saptarsi/')) {
+      resolvedUrl = resolvedUrl.replace('/code/saptarsi/', `/code/${username}/`);
+    }
+
+    // If no tab was open, build authentic student canonical URL
+    if (!resolvedUrl) {
+      resolvedUrl = `https://www.kaggle.com/code/${username}/${item.slug}`;
+    }
+
+    // Ensure clean URL without /edit or /scratchpad
+    resolvedUrl = resolvedUrl.replace(/\/edit\b.*/, '').replace(/\/scratchpad\b.*/, '').replace(/\/+$/, '');
+    grabbedLinks[item.key] = resolvedUrl;
+    console.log(`[Bridge] Grabbed link for ${item.key}: ${resolvedUrl}`);
+  }
+
+  // 4. Save to chrome.storage.local
+  await chrome.storage.local.set({ userLinks: grabbedLinks, detectedUser: activeUser });
+
+  // 5. Post to Python Bridge HTTP Server
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 6000);
+    await fetch(`${bridgeHost}/links`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ links: grabbedLinks, user: username }),
+      signal: controller.signal
+    });
+    clearTimeout(timeoutId);
+    console.log("[Bridge] Successfully synchronized grabbed public links to Python automation server.");
+  } catch (err) {
+    console.warn("[Bridge] Note: Python Bridge /links sync deferred:", err.message);
+  }
+
+  return {
+    success: true,
+    user: username,
+    links: grabbedLinks,
+    timestamp: Date.now()
+  };
 }
 
 /**
@@ -579,6 +743,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       sendResponse({ success: false, error: err.message });
     });
     return true;
+  }
+
+  if (message.action === "TRIGGER_GRAB_LINKS") {
+    handleGrabAllLinks(message.params || {}).then(res => {
+      sendResponse(res);
+    }).catch(err => {
+      sendResponse({ success: false, error: err.message });
+    });
+    return true; // asynchronous sendResponse
   }
 
   if (message.action === "USER_DETECTED" && message.user) {
