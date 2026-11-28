@@ -7,6 +7,7 @@ Supports specifying multi-profile Chrome installations and auto-detecting logged
 """
 
 import os
+import html
 import time
 import base64
 import shutil
@@ -238,7 +239,7 @@ class ChromeScreenshotter:
 <body>
 <div class="notebook-container">
   <div class="cell" id="target-cell">
-    <div class="code-area"><span class="prompt-in">In [{cell_id}]:</span>{code}</div>
+    <div class="code-area"><span class="prompt-in">In [{cell_id}]:</span>{html.escape(str(code))}</div>
     <div class="output-area">
       {output_html}
       {img_tag}
@@ -255,6 +256,13 @@ class ChromeScreenshotter:
         file_url = "file:///" + temp_html_path.replace("\\", "/")
         driver.get(file_url)
         time.sleep(0.3)
+
+        try:
+            req_height = driver.execute_script("return Math.max(900, document.getElementById('target-cell').scrollHeight + 140);")
+            driver.set_window_size(1400, int(min(req_height, 4500)))
+            time.sleep(0.1)
+        except Exception:
+            pass
 
         target_cell = driver.find_element(By.ID, "target-cell")
         target_img_path = os.path.join(self.output_dir, filename)

@@ -330,7 +330,8 @@ class ExtensionBridge:
         tab_id: Optional[int] = None,
         url_match: Optional[str] = None,
         wait_ms: int = 400,
-        timeout: float = 25.0
+        timeout: float = 25.0,
+        require_notebook: bool = True,
     ) -> str:
         """
         Request full-resolution visible tab screenshot from Chrome extension,
@@ -342,7 +343,8 @@ class ExtensionBridge:
             "urlMatch": url_match,
             "activate": True,
             "waitMs": wait_ms,
-            "format": "png"
+            "format": "png",
+            "requireNotebook": require_notebook,
         }, timeout=timeout)
 
         data_url = data.get("dataUrl", "")

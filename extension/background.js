@@ -241,12 +241,18 @@ async function handleCaptureTab(params) {
   if (params.tabId) {
     targetTab = tabs.find(t => t.id === params.tabId);
   } else if (params.urlMatch) {
-    targetTab = tabs.find(t => t.url && t.url.toLowerCase().includes(params.urlMatch.toLowerCase()));
+    const m = params.urlMatch.toLowerCase();
+    targetTab = tabs.find(t => t.url && t.url.toLowerCase().includes(m));
+    if (!targetTab) {
+      throw new Error(`No open Kaggle tab matching '${params.urlMatch}' found; skipping profile fallback.`);
+    }
+  } else {
+    // Only fall back to an active tab when explicit urlMatch was not requested
+    targetTab = tabs.find(t => t.active && t.url && t.url.includes('/code/')) || tabs.find(t => t.active) || tabs[0];
   }
 
-  // Fallback to active tab, or first available Kaggle tab
-  if (!targetTab) {
-    targetTab = tabs.find(t => t.active) || tabs[0];
+  if (params.requireNotebook && targetTab && targetTab.url && !targetTab.url.includes('/code/')) {
+    throw new Error(`Tab '${targetTab.url}' is not a Kaggle notebook (/code/) page.`);
   }
 
   if (!targetTab) {

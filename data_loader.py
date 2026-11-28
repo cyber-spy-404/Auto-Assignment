@@ -115,19 +115,22 @@ class DataLoader:
         ]
         if path and os.path.exists(path):
             try:
-                # Try reading with comma or whitespace separator
+                # Inspect first line to determine delimiter and whether header row exists
+                with open(path, "r", encoding="utf-8", errors="ignore") as f:
+                    first_line = f.readline().strip()
+                first_token = first_line.split(",")[0].split()[0] if first_line else ""
+                has_numeric_first_row = False
                 try:
-                    df = pd.read_csv(path, sep=r"\s+", header=None)
-                    if df.shape[1] == 8:
-                        df.columns = col_names
-                    else:
-                        df = pd.read_csv(path)
-                        if df.shape[1] == 8:
-                            df.columns = col_names
-                except Exception:
-                    df = pd.read_csv(path)
-                    if df.shape[1] == 8:
-                        df.columns = col_names
+                    float(first_token)
+                    has_numeric_first_row = True
+                except ValueError:
+                    has_numeric_first_row = False
+
+                header_opt = None if has_numeric_first_row else 0
+                if "," in first_line:
+                    df = pd.read_csv(path, header=header_opt)
+                else:
+                    df = pd.read_csv(path, sep=r"\s+", header=header_opt)
 
                 if df.shape[1] >= 8 and df.shape[0] >= 100:
                     df = df.iloc[:, :8]
