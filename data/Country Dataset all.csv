@@ -1,0 +1,41 @@
+name,alpha-2,alpha-3,region,sub-region,country-code
+United States,US,USA,Americas,Northern America,840
+United Kingdom,GB,GBR,Europe,Northern Europe,826
+Germany,DE,DEU,Europe,Western Europe,276
+China,CN,CHN,Asia,Eastern Asia,156
+Japan,JP,JPN,Asia,Eastern Asia,392
+Canada,CA,CAN,Americas,Northern America,124
+France,FR,FRA,Europe,Western Europe,250
+Australia,AU,AUS,Oceania,Australia and New Zealand,36
+Italy,IT,ITA,Europe,Southern Europe,380
+Netherlands,NL,NLD,Europe,Western Europe,528
+Switzerland,CH,CHE,Europe,Western Europe,756
+Spain,ES,ESP,Europe,Southern Europe,724
+India,IN,IND,Asia,Southern Asia,356
+Sweden,SE,SWE,Europe,Northern Europe,752
+South Korea,KR,KOR,Asia,Eastern Asia,410
+Israel,IL,ISR,Asia,Western Asia,376
+Belgium,BE,BEL,Europe,Western Europe,56
+Denmark,DK,DNK,Europe,Northern Europe,208
+Austria,AT,AUT,Europe,Western Europe,40
+Singapore,SG,SGP,Asia,South-eastern Asia,702
+Brazil,BR,BRA,Americas,Latin America,76
+Russia,RU,RUS,Europe,Eastern Europe,643
+Norway,NO,NOR,Europe,Northern Europe,578
+Finland,FI,FIN,Europe,Northern Europe,246
+Taiwan,TW,TWN,Asia,Eastern Asia,158
+New Zealand,NZ,NZL,Oceania,Australia and New Zealand,554
+Poland,PL,POL,Europe,Eastern Europe,616
+South Africa,ZA,ZAF,Africa,Sub-Saharan Africa,710
+Turkey,TR,TUR,Asia,Western Asia,792
+Ireland,IE,IRL,Europe,Northern Europe,372
+Greece,GR,GRC,Europe,Southern Europe,300
+Portugal,PT,PRT,Europe,Southern Europe,620
+Czech Republic,CZ,CZE,Europe,Eastern Europe,203
+Mexico,MX,MEX,Americas,Latin America,484
+Argentina,AR,ARG,Americas,Latin America,32
+Chile,CL,CHL,Americas,Latin America,152
+Hungary,HU,HUN,Europe,Eastern Europe,348
+Saudi Arabia,SA,SAU,Asia,Western Asia,682
+Egypt,EG,EGY,Africa,Northern Africa,818
+Pakistan,PK,PAK,Asia,Southern Asia,586

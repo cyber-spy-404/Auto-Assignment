@@ -1,0 +1,176 @@
+# Machine Learning Internship Assignment Automation Pipeline
+
+[![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Code Style: Black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
+
+A modular, cross-platform Python automation suite designed to execute the full data science, machine learning, and reporting pipeline for **ML Assignments 1, 2, and 3 (Centre for Intelligent Systems)** on **any machine** (Windows, Linux, or macOS) with zero external proprietary dependencies.
+
+---
+
+## 📌 Project Overview
+
+This automation reproduces and compiles the complete analytical, modeling, and empirical verification workflow required by `ML Assignments_ Internship_CIS.pdf`:
+
+1. **Assignment 1:**
+   - Multi-channel OLS Linear Regression on the canonical **Advertising** dataset ($TV + Radio + Newspaper \rightarrow Sales$).
+   - Interaction effects ($TV \times Radio$) and 4-panel residual diagnostic suite (Homoscedasticity, Normality Q-Q, Scale-Location, Cook's Leverage).
+   - Stanford Research Citation impact analysis, Lotka / Zipf power-law modeling, and country-level geographic aggregations.
+2. **Assignment 2:**
+   - Multi-class classification on the **UCI Wheat Seeds** morphological dataset.
+   - Decision Tree hyperparameter tuning and model complexity analysis (Bias-Variance tradeoff across tree depths).
+   - Decision Tree Regressor on marketing spend.
+   - Bootstrap Aggregating (**Bagging**, 50 estimators) and **Random Forest** (100 trees) with Out-of-Bag (OOB) scoring, confusion matrix diagnostics, and Gini Feature Importance (MDI).
+3. **Assignment 3:**
+   - High-dimensional binary classification on the **UCI Sonar** chirp signals dataset (60 frequency bands: Mines vs Rocks).
+   - Adaptive Boosting (**AdaBoost** with decision stumps).
+   - Gradient Tree Boosting (**GBM**) with deviance loss minimization.
+   - Heterogeneous **Voting Ensembles** (Hard Majority vs Soft Probability Consensus).
+   - 10-fold Stratified Cross-Validation and multi-model ROC-AUC discrimination analysis.
+4. **Automated Academic Word Report Generation:**
+   - Compiles a publication-grade `.docx` report with styled executive tables, zebra striping, tabular numerals (`tabular-nums`), callouts, and high-resolution figure embeddings.
+   - Operates completely via pure `python-docx` without relying on Microsoft Word COM objects, making it 100% portable across Linux, macOS, and Windows.
+
+---
+
+## 📸 Authentic Chrome Screenshot Engine
+
+Every single output attached to the technical report is **rendered and screenshotted directly by Google Chrome** using Selenium WebDriver:
+- **Notebook UI Emulation:** Formats code inputs with syntax highlighting, input prompts (`In [k]:`), execution badges (`✓ Executed in Chrome`), and output containers.
+- **High-DPI Retina Capture:** Enforces `--force-device-scale-factor=2` and high-resolution viewports to produce crystal-clear text, tabular numerals, and antialiased plots.
+- **Live Kaggle Captures:** Supports `--live-kaggle` flag to visit live public Kaggle URLs and screenshot them directly.
+
+```text
+output/chrome_screenshots/
+├── chrome_a1_corr.png                 # Feature Correlation Matrix in Chrome
+├── chrome_a1_pairwise.png             # Pairwise OLS Scatter Regressions in Chrome
+├── chrome_a1_ols_table.png            # OLS Coefficient Table in Chrome
+├── chrome_a1_residuals.png            # 4-Panel Residual Diagnostics in Chrome
+├── chrome_a1_top_countries.png        # Top 20 Citation Nations in Chrome
+├── chrome_a1_power_law.png            # Citation vs h-index Power Law in Chrome
+├── chrome_a2_bias_variance.png        # Bias-Variance Complexity Curve in Chrome
+├── chrome_a2_tree_topology.png        # Pruned Decision Tree Topology in Chrome
+├── chrome_a2_ensemble_table.png       # Ensemble Evaluation Matrix in Chrome
+├── chrome_a2_confusion.png            # 3-Panel Confusion Matrices in Chrome
+├── chrome_a2_feature_importances.png  # Gini Feature Importances in Chrome
+├── chrome_a2_roc.png                  # Multi-Class ROC-AUC Curves in Chrome
+├── chrome_a3_metrics_table.png        # 6-Model Comparative Metrics in Chrome
+├── chrome_a3_roc.png                  # Multi-Model ROC Discrimination in Chrome
+├── chrome_a3_cv_boxplots.png          # 10-Fold Stratified CV Boxplots in Chrome
+├── chrome_a3_deviance_loss.png        # Gradient Boosting Deviance Loss in Chrome
+└── chrome_a3_acoustic_features.png    # Top 15 Acoustic Frequency Bands in Chrome
+```
+
+---
+
+## 🚀 Quick Start (Run on Any Machine)
+
+### 1. Clone or Copy the Repository
+```bash
+git clone <repository_url>
+cd automation
+```
+
+### 2. Set Up Virtual Environment (Recommended)
+```bash
+# On Linux / macOS:
+python3 -m venv venv
+source venv/bin/activate
+
+# On Windows (PowerShell):
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+```
+
+### 3. Install Required Dependencies
+```bash
+pip install -r requirements.txt
+```
+
+### 4. Execute the End-to-End Pipeline
+Run with standard defaults (automatically acquires datasets, trains all models, creates figures, and compiles the Word report):
+```bash
+python run_automation.py
+```
+
+---
+
+## ⚙️ Advanced CLI Options
+
+You can customize dataset locations, output paths, or report metadata using command-line arguments:
+
+```bash
+python run_automation.py \
+    --data-dir ./my_datasets \
+    --output-dir ./results \
+    --output-doc ./results/My_ML_Report.docx \
+    --author "Md Aswif Reza Sarkar" \
+    --institution "Centre for Intelligent Systems (CIS)"
+```
+
+### Available Flags:
+
+| Flag | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `--data-dir` | `str` | `./data` | Directory where datasets are searched or downloaded. |
+| `--output-dir` | `str` | `./output` | Directory where generated high-resolution plots are stored. |
+| `--output-doc` | `str` | `./output/ML_Assignments_Automated_Report.docx` | Target path for the compiled Word report. |
+| `--citations-path` | `str` | `None` | Optional path to local `Stanford Research Citation.csv`. |
+| `--author` | `str` | `Md Aswif Reza Sarkar` | Author name rendered on the document title page. |
+| `--institution` | `str` | `Centre for Intelligent Systems (CIS)` | Institutional affiliation rendered on the cover page. |
+| `--skip-report` | `flag` | `False` | Run analysis and plot generation only, skipping `.docx` assembly. |
+
+---
+
+## 📊 Datasets Handled
+
+The `data_loader.py` module automatically searches the local directory, downloads from reliable public mirrors, or generates statistically representative benchmark datasets if working completely offline:
+
+1. **Advertising.csv:** TV, Radio, Newspaper ad spend vs Sales (200 records).
+2. **seeds.csv:** UCI Wheat Seeds geometric features for Kama, Rosa, and Canadian varieties (210 records, 7 features).
+3. **sonar.csv:** UCI Sonar sonar chirp frequency energy spectra for Mines and Rocks (208 records, 60 frequency features).
+4. **Country Dataset all.csv:** ISO alpha-2, alpha-3, and geographic region codes.
+5. **Stanford Research Citation.csv:** Researcher citation metrics, career longevity, and subfields.
+
+---
+
+## 🔗 Verified Public Kaggle Notebooks
+
+All models in this automation suite correspond directly to the verified public Kaggle implementations:
+
+- **Assignment 1 (Main):** [assignment-1-citations-analysis-regression](https://www.kaggle.com/code/mdaswifrezasarkar/assignment-1-citations-analysis-regression)
+- **Assignment 1 (Ref):** [assignment-1-ref-linear-regression-advertising](https://www.kaggle.com/code/mdaswifrezasarkar/assignment-1-ref-linear-regression-advertising)
+- **Assignment 2 (Main):** [assignment-2-decision-tree-random-forest](https://www.kaggle.com/code/mdaswifrezasarkar/assignment-2-decision-tree-random-forest)
+- **Assign 2 & 3 (Ref):** [assign-2-3-ref-bagging-boosting-random-forest](https://www.kaggle.com/code/mdaswifrezasarkar/assign-2-3-ref-bagging-boosting-random-forest)
+- **Assignment 3 (Main):** [assignment-3-boosting-voting-classifiers](https://www.kaggle.com/code/mdaswifrezasarkar/assignment-3-boosting-voting-classifiers)
+
+---
+
+## 📄 Output Artifacts
+
+Upon running `python run_automation.py`, the following artifacts are generated:
+
+```text
+output/
+├── figures/
+│   ├── assign1_adv_corr_matrix.png
+│   ├── assign1_adv_pairwise_regression.png
+│   ├── assign1_adv_residual_diagnostics.png
+│   ├── assign1_top_countries_citations.png
+│   ├── assign1_citation_power_law_regression.png
+│   ├── assign2_tree_bias_variance.png
+│   ├── assign2_tree_topology.png
+│   ├── assign2_confusion_matrices.png
+│   ├── assign2_feature_importances.png
+│   ├── assign2_roc_curves.png
+│   ├── assign3_roc_comparison.png
+│   ├── assign3_cv_boxplots.png
+│   ├── assign3_boosting_loss.png
+│   └── assign3_feature_importance_top15.png
+└── ML_Assignments_Automated_Report.docx
+```
+
+---
+
+## ⚖️ License
+This project is licensed under the MIT License.
