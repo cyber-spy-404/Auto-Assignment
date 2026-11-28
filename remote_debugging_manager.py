@@ -218,7 +218,7 @@ class KaggleNotebookAutomator:
             "desc": "Citation metrics OLS regression & geographic analysis",
         },
         "a1_ref": {
-            "title": "Assignment 1 Ref - Linear Regression (Advertising)",
+            "title": "Assignment 1 Ref - Linear Regression Advertising",
             "slug": "assignment-1-ref-linear-regression-advertising",
             "ref_url": "https://www.kaggle.com/code/saptarsi/linear-regression-sg",
             "desc": "Linear Regression reference on Advertising dataset",
@@ -230,7 +230,7 @@ class KaggleNotebookAutomator:
             "desc": "Decision Trees, Bagging, and Random Forest on Seeds dataset",
         },
         "a2_3_ref": {
-            "title": "Assign 2 & 3 Ref - Bagging, Boosting & Random Forest",
+            "title": "Assign 2/3 Ref - Bagging Boosting Random Forest",
             "slug": "assign-2-3-ref-bagging-boosting-random-forest",
             "ref_url": "https://www.kaggle.com/code/saptarsi/insideaimlbagging-boosting-randomforest",
             "desc": "InsideAIML Bagging, Boosting & Random Forest reference",
@@ -359,8 +359,8 @@ class KaggleNotebookAutomator:
                                 el.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', keyCode: 13, bubbles: true}));
                                 el.dispatchEvent(new Event('blur', {bubbles: true, composed: true}));
                                 document.title = val + ' | Kaggle';
-                            """, title_inputs[0], spec["title"])
-                            logger.info(f"Renamed notebook title in editor to: '{spec['title']}'")
+                            """, title_inputs[0], spec["title"][:50].strip())
+                            logger.info(f"Renamed notebook title in editor to: '{spec['title'][:50].strip()}'")
                             time.sleep(2)
                     except Exception as e:
                         logger.info(f"Title rename notice: {e}")

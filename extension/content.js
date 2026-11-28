@@ -301,7 +301,11 @@
    */
   async function renameNotebookTitle(newTitle) {
     if (!newTitle) return { success: false, message: "Missing new title" };
-    console.log(`[Bridge Content] Attempting to rename notebook title to: "${newTitle}"...`);
+    // Enforce strict Kaggle character limit: Title must be <= 50 characters
+    if (newTitle.length > 50) {
+      newTitle = newTitle.substring(0, 50).trim();
+    }
+    console.log(`[Bridge Content] Attempting to rename notebook title to: "${newTitle}" (${newTitle.length} chars)...`);
 
     try {
       // 1. Check if there is an editable title element or contenteditable

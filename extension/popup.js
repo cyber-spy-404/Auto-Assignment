@@ -358,18 +358,22 @@ document.addEventListener('DOMContentLoaded', () => {
       const u = (targetTab.url || "").toLowerCase();
       const tit = (targetTab.title || "").toLowerCase();
 
-      let targetTitle = "Assignment 1 - Multi-Channel Advertising OLS Regression & Stanford Citations Analysis";
+      let targetTitle = "Assignment 1 - Citations Analysis Regression";
       if (u.includes('decision') || u.includes('tree') || u.includes('forest') || u.includes('bagging') || tit.includes('decision')) {
-        targetTitle = "Assignment 2 - Decision Tree Classifier, Bagging & Random Forest Ensembles";
+        targetTitle = "Assignment 2 - Decision Tree & Random Forest";
       } else if (u.includes('voting') || u.includes('boost') || u.includes('adaboost') || tit.includes('voting') || tit.includes('boost')) {
-        targetTitle = "Assignment 3 - AdaBoost, Gradient Boosting & Soft Voting Classifiers";
+        targetTitle = "Assignment 3 - Boosting & Voting Classifiers";
       }
 
-      const chosenTitle = prompt("Confirm Own Version Title for this Assignment:", targetTitle);
+      let chosenTitle = prompt("Confirm Own Version Title (Kaggle max 50 chars):", targetTitle);
       if (!chosenTitle) {
         renameActiveBtn.disabled = false;
         renameActiveBtn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg> ✏️ Rename Active Notebook to Own Version`;
         return;
+      }
+
+      if (chosenTitle.length > 50) {
+        chosenTitle = chosenTitle.substring(0, 50).trim();
       }
 
       chrome.tabs.sendMessage(targetTab.id, { action: "RENAME_NOTEBOOK", title: chosenTitle }, (res) => {

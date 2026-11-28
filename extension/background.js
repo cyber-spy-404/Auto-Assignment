@@ -414,7 +414,7 @@ async function handleDetectUser(params) {
 const ASSIGNMENTS_CONFIG = [
   {
     key: "a1_main",
-    title: "Assignment 1 - Multi-Channel Advertising OLS Regression & Stanford Citations Analysis",
+    title: "Assignment 1 - Citations Analysis Regression",
     refUrl: "https://www.kaggle.com/code/saptarsi/citations-analysis",
     slug: "assignment-1-citations-analysis-regression"
   },
@@ -426,19 +426,19 @@ const ASSIGNMENTS_CONFIG = [
   },
   {
     key: "a2_main",
-    title: "Assignment 2 - Decision Tree Classifier, Bagging & Random Forest Ensembles",
+    title: "Assignment 2 - Decision Tree & Random Forest",
     refUrl: "https://www.kaggle.com/code/saptarsi/decision-tree-sg",
     slug: "assignment-2-decision-tree-random-forest"
   },
   {
     key: "a2_3_ref",
-    title: "Assignment 2/3 Ref - Bagging, Boosting & Random Forest Ensembles",
+    title: "Assign 2/3 Ref - Bagging Boosting Random Forest",
     refUrl: "https://www.kaggle.com/code/saptarsi/insideaimlbagging-boosting-randomforest",
     slug: "assign-2-3-ref-bagging-boosting-random-forest"
   },
   {
     key: "a3_main",
-    title: "Assignment 3 - AdaBoost, Gradient Boosting & Soft Voting Classifiers",
+    title: "Assignment 3 - Boosting & Voting Classifiers",
     refUrl: "https://www.kaggle.com/code/saptarsi/voting-classifiers",
     slug: "assignment-3-boosting-voting-classifiers"
   }
@@ -512,7 +512,8 @@ async function handleForkAndRenameAll(params = {}) {
       await new Promise(r => setTimeout(r, 2500)); // Allow editor UI to hydrate
       try {
         await chrome.scripting.executeScript({ target: { tabId: activeEditorTab.id }, files: ["content.js"] });
-        renameRes = await chrome.tabs.sendMessage(activeEditorTab.id, { action: "RENAME_NOTEBOOK", title: item.title });
+        const titleToUse = (item.title || "").substring(0, 50).trim();
+        renameRes = await chrome.tabs.sendMessage(activeEditorTab.id, { action: "RENAME_NOTEBOOK", title: titleToUse });
       } catch (_) {}
       await new Promise(r => setTimeout(r, 1500)); // Allow title auto-save
 
