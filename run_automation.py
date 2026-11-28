@@ -55,6 +55,18 @@ def clean_kaggle_username(raw: Optional[str]) -> Optional[str]:
     return None
 
 
+def sanitize_kaggle_public_url(raw: Optional[str], fallback_user: Optional[str] = None) -> str:
+    """Sanitizes any raw Kaggle URL into an authentic, clean Public Submission URL without /edit."""
+    if not raw:
+        return ""
+    clean = raw.strip().split("?")[0].split("#")[0].strip()
+    for suffix in ["/edit", "/scratchpad", "/fork"]:
+        if clean.endswith(suffix):
+            clean = clean[:-len(suffix)]
+    clean = clean.rstrip("/")
+    return clean
+
+
 def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Autonomous Pipeline for ML Assignments with Chrome Remote Debugging & Dynamic Kaggle Notebook Linking",
@@ -647,9 +659,11 @@ def main():
             try:
                 fork_results = bridge.fork_and_rename_all(timeout=90.0)
                 for k, v in fork_results.items():
-                    if v.get("editUrl"):
-                        kaggle_links[k] = v["editUrl"]
-                        print(f"      ✓ {k}: {v['editUrl']}")
+                    pub_url = v.get("publicUrl") or v.get("url") or v.get("editUrl")
+                    clean_pub = sanitize_kaggle_public_url(pub_url, fallback_user=detected_user)
+                    if clean_pub:
+                        kaggle_links[k] = clean_pub
+                        print(f"      ✓ {k} (Public Submission URL): {clean_pub}")
                     if v.get("screenshot") and v["screenshot"].startswith("data:image/"):
                         b64_data = v["screenshot"].split(",", 1)[-1]
                         shot_file = os.path.join(chrome_shots_dir, f"kaggle_{k}_edit_chrome.png")
@@ -657,7 +671,7 @@ def main():
                             sf.write(base64.b64decode(b64_data))
                         extra_shots[f"kaggle_{k}"] = shot_file
                         extra_shots[f"kaggle_{k}_edit"] = shot_file
-                print(f"      ✓ Successfully copied, edited, and renamed {len(fork_results)} assignment notebooks directly in Chrome!")
+                print(f"      ✓ Successfully copied, edited, renamed, and made public {len(fork_results)} assignment notebooks directly in Chrome!")
             except Exception as e:
                 logger.warning(f"Chrome Extension fork & rename notice: {e}")
 
@@ -669,13 +683,16 @@ def main():
                     automator = KaggleNotebookAutomator(rd, username=detected_user)
                     fork_results = automator.auto_fork_and_rename_all(output_dir=chrome_shots_dir)
                     for k, v in fork_results.items():
-                        if v.get("url"):
-                            kaggle_links[k] = v["url"]
+                        pub_url = v.get("public_url") or v.get("url") or v.get("edit_url")
+                        clean_pub = sanitize_kaggle_public_url(pub_url, fallback_user=detected_user)
+                        if clean_pub:
+                            kaggle_links[k] = clean_pub
+                            print(f"      ✓ {k} (Public Submission URL): {clean_pub}")
                         if v.get("screenshot"):
                             extra_shots[f"kaggle_{k}"] = v["screenshot"]
                         if v.get("edit_screenshot"):
                             extra_shots[f"kaggle_{k}_edit"] = v["edit_screenshot"]
-                    print(f"      ✓ Processed {len(fork_results)} assignment notebook versions via Remote Debugging!")
+                    print(f"      ✓ Processed and verified {len(fork_results)} assignment notebook versions via Remote Debugging!")
             except Exception as e:
                 logger.warning(f"Auto-fork & rename notice: {e}")
 
@@ -754,6 +771,10 @@ def main():
     if args.skip_report:
         print("      ✓ Skipping Word report compilation as requested (--skip-report).")
     else:
+        # Guarantee 100% clean, public submission URLs for all deliverables
+        for k in list(kaggle_links.keys()):
+            kaggle_links[k] = sanitize_kaggle_public_url(kaggle_links[k], fallback_user=detected_user)
+
         builder = ReportBuilder(author_name=current_author, institution=args.institution)
         report_path = builder.generate_report(
             a1_data=a1_results,

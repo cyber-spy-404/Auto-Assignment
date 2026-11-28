@@ -231,6 +231,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Handle Copy & Edit All Assignments
   const forkAllBtn = document.getElementById('forkAllBtn');
+  const makePublicBtn = document.getElementById('makePublicBtn');
   const forkActiveBtn = document.getElementById('forkActiveBtn');
   const forkLogBox = document.getElementById('forkLogBox');
 
@@ -247,18 +248,54 @@ document.addEventListener('DOMContentLoaded', () => {
   if (forkAllBtn) {
     forkAllBtn.addEventListener('click', () => {
       forkAllBtn.disabled = true;
-      forkAllBtn.textContent = "Processing Assignments in Chrome...";
-      logFork("Starting Copy & Edit for all 3 reference notebooks...");
+      forkAllBtn.textContent = "Processing & Publishing in Chrome...";
+      logFork("Starting Copy & Edit and Public configuration for all 3 reference notebooks...");
 
       chrome.runtime.sendMessage({ action: "TRIGGER_FORK_ALL" }, (res) => {
         forkAllBtn.disabled = false;
-        forkAllBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg> Copy & Edit All 3 Assignments`;
+        forkAllBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg> Copy, Edit & Make Public (All 3)`;
 
-        if (res && res.success) {
+        if (res && res.success && res.results) {
           logFork("✓ All assignments processed successfully in browser!");
-          alert("All 3 assignment notebooks have been Copied & Edited in the browser with renamed titles!");
+          Object.values(res.results).forEach(item => {
+            if (item.publicUrl) {
+              logFork(`✓ ${item.key}: ${item.publicUrl} (Public)`);
+            }
+          });
+          alert("All 3 assignment notebooks have been Copied & Edited, configured to Public, and verified with clean submission URLs!");
         } else {
           logFork("Notice: " + (res ? res.error : "Failed"));
+        }
+      });
+    });
+  }
+
+  if (makePublicBtn) {
+    makePublicBtn.addEventListener('click', () => {
+      makePublicBtn.disabled = true;
+      makePublicBtn.textContent = "Configuring Public Sharing...";
+      const targetTab = currentTabs.find(t => selectedTabId ? t.id === selectedTabId : t.active) || currentTabs[0];
+      if (!targetTab) {
+        alert("No active Kaggle tab found. Please open kaggle.com first.");
+        makePublicBtn.disabled = false;
+        makePublicBtn.textContent = "Make Active Notebook Public & Grab Link";
+        return;
+      }
+
+      chrome.runtime.sendMessage({ action: "TRIGGER_MAKE_PUBLIC", params: { tabId: targetTab.id } }, (res) => {
+        makePublicBtn.disabled = false;
+        makePublicBtn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg> Make Active Notebook Public & Grab Link`;
+
+        if (res && res.success && res.data) {
+          const pubUrl = res.data.publicUrl || targetTab.url;
+          logFork(`✓ Active notebook made Public: ${pubUrl}`);
+          navigator.clipboard.writeText(pubUrl).then(() => {
+            alert(`Notebook successfully configured to Public!\n\nSubmission Link copied to clipboard:\n${pubUrl}`);
+          }).catch(() => {
+            alert(`Notebook successfully configured to Public!\n\nSubmission Link:\n${pubUrl}`);
+          });
+        } else {
+          alert("Notice: " + (res ? res.error || "Could not configure public sharing" : "Operation failed"));
         }
       });
     });

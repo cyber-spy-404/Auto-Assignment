@@ -176,6 +176,11 @@ async function executeCommand(task) {
         break;
       }
 
+      case "MAKE_PUBLIC": {
+        result = await handleMakePublic(params);
+        break;
+      }
+
       default:
         throw new Error(`Unknown command: ${command}`);
     }
@@ -452,8 +457,11 @@ async function handleForkAndRenameAll(params = {}) {
       } catch (_) {}
     }
 
-    // 5. Once in editor, execute title rename
+    // 5. Once in editor, execute title rename & configure to Public
     let renameRes = null;
+    let publicRes = null;
+    let cleanPublicUrl = "";
+
     if (inEditor) {
       await new Promise(r => setTimeout(r, 2500)); // Allow editor UI to hydrate
       try {
@@ -461,6 +469,26 @@ async function handleForkAndRenameAll(params = {}) {
         renameRes = await chrome.tabs.sendMessage(targetTab.id, { action: "RENAME_NOTEBOOK", title: item.title });
       } catch (_) {}
       await new Promise(r => setTimeout(r, 1500)); // Allow title auto-save
+
+      // Configure sharing to Public
+      try {
+        publicRes = await chrome.tabs.sendMessage(targetTab.id, { action: "MAKE_PUBLIC" });
+        if (publicRes && publicRes.publicUrl) {
+          cleanPublicUrl = publicRes.publicUrl;
+        }
+      } catch (_) {}
+      await new Promise(r => setTimeout(r, 1500));
+    }
+
+    // Fallback: derive clean public submission URL
+    if (!cleanPublicUrl) {
+      if (editUrl) {
+        cleanPublicUrl = editUrl.split('?')[0].split('#')[0].replace(/\/edit\b.*/, '').replace(/\/scratchpad\b.*/, '').replace(/\/+$/, '');
+      } else if (cachedUser && cachedUser.username && cachedUser.username !== "active_kaggle_user") {
+        cleanPublicUrl = `https://www.kaggle.com/code/${cachedUser.username}/${item.slug}`;
+      } else {
+        cleanPublicUrl = item.refUrl;
+      }
     }
 
     // 6. Capture live editor screenshot
@@ -474,14 +502,35 @@ async function handleForkAndRenameAll(params = {}) {
       refUrl: item.refUrl,
       title: item.title,
       editUrl: editUrl || (targetTab ? targetTab.url : ""),
+      publicUrl: cleanPublicUrl,
+      isPublic: Boolean(publicRes && publicRes.isPublic),
       inEditor: inEditor,
       forkResult: forkRes,
       renameResult: renameRes,
+      publicResult: publicRes,
       screenshot: shotData ? shotData.dataUrl : null
     };
   }
 
   return results;
+}
+
+/**
+ * Configure notebook visibility to Public
+ */
+async function handleMakePublic(params = {}) {
+  const tabs = await getKaggleTabs();
+  const targetTab = (params.tabId ? tabs.find(t => t.id === params.tabId) : (tabs.find(t => t.active) || tabs[0]));
+  if (!targetTab) throw new Error("No Kaggle tab found to configure public sharing.");
+
+  let res = null;
+  try {
+    res = await chrome.tabs.sendMessage(targetTab.id, { action: "MAKE_PUBLIC" });
+  } catch (_) {
+    await chrome.scripting.executeScript({ target: { tabId: targetTab.id }, files: ["content.js"] });
+    res = await chrome.tabs.sendMessage(targetTab.id, { action: "MAKE_PUBLIC" });
+  }
+  return res || { success: false };
 }
 
 /**
@@ -521,6 +570,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       sendResponse({ success: false, error: err.message });
     });
     return true; // asynchronous sendResponse
+  }
+
+  if (message.action === "TRIGGER_MAKE_PUBLIC") {
+    handleMakePublic(message.params || {}).then(res => {
+      sendResponse({ success: true, data: res });
+    }).catch(err => {
+      sendResponse({ success: false, error: err.message });
+    });
+    return true;
   }
 
   if (message.action === "USER_DETECTED" && message.user) {

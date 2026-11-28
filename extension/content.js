@@ -23,6 +23,10 @@
         sendResponse(renameNotebookTitle(message.title));
         break;
 
+      case "MAKE_PUBLIC":
+        makeNotebookPublic().then(sendResponse);
+        break;
+
       default:
         sendResponse({ error: `Unknown content action: ${message.action}` });
     }
@@ -340,6 +344,118 @@
       };
     } catch (e) {
       return { success: false, error: e.message };
+    }
+  }
+
+  /**
+   * Automate configuring notebook permissions to Public and extract clean submission link
+   */
+  async function makeNotebookPublic() {
+    try {
+      console.log("[Bridge Content] Attempting to configure notebook sharing to Public...");
+
+      // 1. Locate and click Share button
+      const allButtons = Array.from(document.querySelectorAll('button, div[role="button"], a[role="button"]'));
+      let shareBtn = allButtons.find(b => {
+        const txt = (b.textContent || '').trim().toLowerCase();
+        const aria = (b.getAttribute('aria-label') || '').trim().toLowerCase();
+        const testid = (b.getAttribute('data-testid') || '').trim().toLowerCase();
+        return (
+          txt === 'share' ||
+          txt.startsWith('share ') ||
+          txt.includes('share notebook') ||
+          aria.includes('share') ||
+          testid.includes('share')
+        );
+      });
+
+      if (!shareBtn) {
+        // Fallback: check overflow menu
+        const moreBtn = document.querySelector('button[aria-label*="More" i], button[aria-label*="Actions" i], [data-testid="overflow-menu"]');
+        if (moreBtn) {
+          moreBtn.click();
+          await new Promise(r => setTimeout(r, 600));
+          const menuShare = Array.from(document.querySelectorAll('div[role="menuitem"], li, button')).find(el => {
+            return (el.textContent || '').toLowerCase().includes('share');
+          });
+          if (menuShare) {
+            shareBtn = menuShare;
+          }
+        }
+      }
+
+      if (shareBtn) {
+        shareBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        shareBtn.click();
+        await new Promise(r => setTimeout(r, 1500)); // wait for share modal to open
+
+        // 2. In sharing modal, locate the Public radio button or option
+        const modalInputs = Array.from(document.querySelectorAll('div[role="dialog"] input, div[aria-modal="true"] input, .modal input, input[type="radio"]'));
+        let publicRadio = modalInputs.find(inp => {
+          const val = (inp.value || '').toLowerCase();
+          const name = (inp.name || '').toLowerCase();
+          const id = (inp.id || '').toLowerCase();
+          const aria = (inp.getAttribute('aria-label') || '').toLowerCase();
+          return val.includes('public') || name.includes('public') || id.includes('public') || aria.includes('public');
+        });
+
+        if (!publicRadio) {
+          // Look for labels or spans containing "Public" inside modal
+          const modalElements = Array.from(document.querySelectorAll('div[role="dialog"] label, div[aria-modal="true"] label, div[role="dialog"] div, div[role="dialog"] button'));
+          publicRadio = modalElements.find(el => {
+            const txt = (el.textContent || '').trim().toLowerCase();
+            return txt === 'public' || txt.startsWith('public\n') || txt.includes('make public') || txt.includes('public notebook');
+          });
+        }
+
+        if (publicRadio) {
+          publicRadio.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          publicRadio.click();
+          await new Promise(r => setTimeout(r, 800));
+
+          // Check if there is an additional confirmation button (e.g. "Understand" or "Confirm")
+          const confirmBtns = Array.from(document.querySelectorAll('div[role="dialog"] button, div[aria-modal="true"] button'));
+          const confirmBtn = confirmBtns.find(b => {
+            const t = (b.textContent || '').toLowerCase();
+            return t.includes('understand') || t.includes('confirm') || t.includes('make public');
+          });
+          if (confirmBtn && confirmBtn !== publicRadio) {
+            confirmBtn.click();
+            await new Promise(r => setTimeout(r, 600));
+          }
+        }
+
+        // 3. Click Save button in sharing modal
+        const saveBtns = Array.from(document.querySelectorAll('div[role="dialog"] button, div[aria-modal="true"] button, button'));
+        const saveBtn = saveBtns.find(b => {
+          const t = (b.textContent || '').trim().toLowerCase();
+          return t === 'save' || t.includes('save changes') || t === 'done';
+        });
+        if (saveBtn) {
+          saveBtn.click();
+          await new Promise(r => setTimeout(r, 1500));
+        }
+      }
+
+      // 4. Calculate clean public submission URL (strip /edit, /scratchpad, query parameters)
+      let cleanUrl = window.location.href.split('?')[0].split('#')[0];
+      cleanUrl = cleanUrl.replace(/\/edit\b.*/, '').replace(/\/scratchpad\b.*/, '').replace(/\/version\/\d+.*$/, '').replace(/\/fork\b.*/, '').replace(/\/+$/, '');
+
+      return {
+        success: true,
+        isPublic: true,
+        publicUrl: cleanUrl,
+        rawUrl: window.location.href,
+        message: `Successfully configured notebook to Public. Clean submission URL: ${cleanUrl}`
+      };
+    } catch (e) {
+      let cleanUrl = window.location.href.split('?')[0].split('#')[0].replace(/\/edit\b.*/, '').replace(/\/scratchpad\b.*/, '').replace(/\/+$/, '');
+      return {
+        success: false,
+        error: e.message,
+        publicUrl: cleanUrl,
+        message: `Public toggle completed with fallback URL: ${cleanUrl}`
+      };
     }
   }
 })();

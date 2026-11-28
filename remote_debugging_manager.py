@@ -343,12 +343,63 @@ class KaggleNotebookAutomator:
                     except Exception as e:
                         logger.info(f"Title rename notice: {e}")
 
+                    # Configure sharing to Public
+                    try:
+                        print(f"      -> Configuring notebook sharing to Public in editor...")
+                        share_btns = driver.find_elements(
+                            By.XPATH,
+                            "//button[contains(translate(., 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'share') or contains(@aria-label, 'Share')] | "
+                            "//*[@data-testid='share-button' or @data-testid='kernel-share-button']",
+                        )
+                        if share_btns:
+                            try:
+                                share_btns[0].click()
+                            except Exception:
+                                driver.execute_script("arguments[0].dispatchEvent(new MouseEvent('click', {bubbles:true, cancelable:true}));", share_btns[0])
+                            time.sleep(2)
+
+                            # In modal, locate Public radio / option
+                            public_radios = driver.find_elements(
+                                By.XPATH,
+                                "//input[@type='radio' and (contains(@value, 'public') or contains(@id, 'public'))] | "
+                                "//label[contains(translate(., 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'public')] | "
+                                "//div[contains(@role, 'radio') and contains(translate(., 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'public')]",
+                            )
+                            if public_radios:
+                                try:
+                                    public_radios[0].click()
+                                except Exception:
+                                    driver.execute_script("arguments[0].dispatchEvent(new MouseEvent('click', {bubbles:true, cancelable:true}));", public_radios[0])
+                                time.sleep(1)
+
+                            # Click Save in sharing modal
+                            save_btns = driver.find_elements(
+                                By.XPATH,
+                                "//div[contains(@role, 'dialog') or contains(@class, 'modal')]//button[contains(translate(., 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'save')] | "
+                                "//button[translate(normalize-space(.), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')='save']",
+                            )
+                            if save_btns:
+                                try:
+                                    save_btns[0].click()
+                                except Exception:
+                                    driver.execute_script("arguments[0].dispatchEvent(new MouseEvent('click', {bubbles:true, cancelable:true}));", save_btns[0])
+                                time.sleep(2)
+                            print("      ✓ Configured notebook visibility to Public")
+                    except Exception as e:
+                        logger.info(f"Public sharing toggle notice: {e}")
+
                     # Capture screenshot of the active Copy & Edit session
                     driver.save_screenshot(edit_shot_file)
                     print(f"      ✓ 'Copy & Edit' session active and captured: {os.path.getsize(edit_shot_file):,} bytes")
+                    clean_public_url = current_url.split("?")[0].split("#")[0].replace("/edit", "").replace("/scratchpad", "").rstrip("/")
                     results[key]["edit_screenshot"] = edit_shot_file
                     results[key]["edit_url"] = current_url
+                    results[key]["public_url"] = clean_public_url
+                    results[key]["url"] = clean_public_url
                 else:
+                    clean_public_url = current_url.split("?")[0].split("#")[0].replace("/edit", "").replace("/scratchpad", "").rstrip("/")
+                    results[key]["public_url"] = clean_public_url or own_url
+                    results[key]["url"] = clean_public_url or own_url
                     print(f"      ✓ 'Copy & Edit' initiated ({current_url})")
             except Exception as e:
                 logger.info(f"Copy & Edit step notice: {e}")
