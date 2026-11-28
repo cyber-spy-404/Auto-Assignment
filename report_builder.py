@@ -589,7 +589,7 @@ class ReportBuilder:
             "and captured via Chrome Remote Debugging:"
         )
 
-        headers = ["Assignment Module", "Official Reference Notebook (Instructed in PDF)", "Student Submission / Forked URL"]
+        headers = ["Assignment Module", "Original Reference Notebook (Instructed in PDF)", "Copy & Edit Forked / Submission URL"]
         rows = [
             [
                 "Assignment 1 (Main)",
@@ -638,6 +638,14 @@ class ReportBuilder:
 
         out_dir = os.path.dirname(os.path.abspath(output_path))
         os.makedirs(out_dir, exist_ok=True)
-        self.doc.save(output_path)
-        logger.info(f"Successfully generated Word report: {output_path} ({os.path.getsize(output_path):,} bytes)")
+        try:
+            self.doc.save(output_path)
+            logger.info(f"Successfully generated Word report: {output_path} ({os.path.getsize(output_path):,} bytes)")
+        except PermissionError:
+            base, ext = os.path.splitext(output_path)
+            fallback_path = f"{base}_updated{ext}"
+            logger.warning(f"File locked by Word or another process: {output_path}. Saving to: {fallback_path}")
+            self.doc.save(fallback_path)
+            output_path = fallback_path
+            logger.info(f"Successfully generated Word report: {output_path} ({os.path.getsize(output_path):,} bytes)")
         return output_path

@@ -10,6 +10,8 @@ import sys
 import json
 import logging
 import platform
+import sqlite3
+import shutil
 from typing import Dict, Any, List, Optional, Tuple
 
 logger = logging.getLogger("ChromeProfileManager")
@@ -105,10 +107,54 @@ class ChromeProfileManager:
             for p in profiles:
                 logger.warning(f"  - [{p['folder']}] Name: '{p['name']}' | Email: '{p['email']}'")
 
+        if not identifier:
+            kaggle_profile = cls.find_kaggle_profile(udd)
+            if kaggle_profile:
+                logger.info(
+                    f"Auto-detected Chrome profile with active Kaggle session: "
+                    f"[{kaggle_profile['folder']}] '{kaggle_profile['name']}' ({kaggle_profile['email']})"
+                )
+                return (udd, kaggle_profile["folder"], kaggle_profile)
+
         # Default to first profile (last used)
         chosen = profiles[0]
         logger.info(f"Selected Active Chrome Profile: [{chosen['folder']}] '{chosen['name']}' ({chosen['email']})")
         return (udd, chosen["folder"], chosen)
+
+    @classmethod
+    def find_kaggle_profile(cls, user_data_dir: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        """Scans all Chrome profiles to identify which profile has already opened or visited Kaggle."""
+        udd = user_data_dir or cls.get_chrome_user_data_dir()
+        if not udd or not os.path.exists(udd):
+            return None
+
+        profiles = cls.list_profiles(udd)
+        best_profile = None
+        latest_time = 0
+
+        for p in profiles:
+            hist_path = os.path.join(udd, p["folder"], "History")
+            if os.path.exists(hist_path):
+                temp_db = os.path.join(os.environ.get("TEMP", "."), f"detect_k_{p['folder']}.db")
+                try:
+                    shutil.copy2(hist_path, temp_db)
+                    conn = sqlite3.connect(temp_db)
+                    cur = conn.cursor()
+                    cur.execute(
+                        "SELECT url, last_visit_time FROM urls WHERE url LIKE '%kaggle.com%' ORDER BY last_visit_time DESC LIMIT 1"
+                    )
+                    row = cur.fetchone()
+                    conn.close()
+                    if os.path.exists(temp_db):
+                        os.remove(temp_db)
+                    if row and row[1] > latest_time:
+                        latest_time = row[1]
+                        best_profile = p
+                        p["recent_kaggle_url"] = row[0]
+                except Exception:
+                    pass
+
+        return best_profile
 
     @classmethod
     def detect_logged_in_kaggle_user(cls, driver) -> Dict[str, Any]:

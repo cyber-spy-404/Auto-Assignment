@@ -488,14 +488,20 @@ def main():
     # -----------------------------------------------------------------------
     # Optional: Auto-Fork & Rename Notebooks on Kaggle via Remote Debugging
     # -----------------------------------------------------------------------
+    extra_shots = {}
     if args.auto_fork_rename:
-        print("\n[REMOTE DEBUGGING] Launching Kaggle Notebook Automator (Fork & Rename)...")
+        print("\n[REMOTE DEBUGGING] Launching Kaggle Notebook Automator (Copy & Edit Original)...")
         try:
             with RemoteDebuggingManager(port=args.remote_port, user_data_dir=udd, profile_folder=profile_folder, headless=True) as rd:
                 automator = KaggleNotebookAutomator(rd, username=detected_user)
                 fork_results = automator.auto_fork_and_rename_all(output_dir=chrome_shots_dir)
                 for k, v in fork_results.items():
-                    kaggle_links[k] = v["url"]
+                    if v.get("url"):
+                        kaggle_links[k] = v["url"]
+                    if v.get("screenshot"):
+                        extra_shots[f"kaggle_{k}"] = v["screenshot"]
+                    if v.get("edit_screenshot"):
+                        extra_shots[f"kaggle_{k}_edit"] = v["edit_screenshot"]
                 print(f"      ✓ Processed {len(fork_results)} assignment notebook versions via Remote Debugging!")
         except Exception as e:
             logger.warning(f"Auto-fork & rename notice: {e}")
@@ -564,6 +570,7 @@ def main():
         remote_port=args.remote_port,
         author=current_author,
     )
+    chrome_shots.update(extra_shots)
     print(f"      ✓ Captured {len(chrome_shots)} authentic Chrome screenshots")
 
     if args.skip_report:

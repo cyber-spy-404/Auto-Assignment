@@ -169,9 +169,11 @@ python run_automation.py \
 ```
 
 ### 3. What Happens During Execution:
-1. **Always Navigates Official References:** Chrome directly opens each reference Kaggle notebook (`saptarsi/...`), waits for full hydration, and captures authentic high-DPI browser screenshots.
-2. **Dynamic Account Introspection:** Identifies the logged-in user profile from the active browser session (`@username`).
-3. **Report Embedding:** Injects both the official reference Kaggle URLs and the student's submission URLs into the Word document (`.docx`), ensuring full traceability back to the course syllabus.
+1. **Auto-Detects Active Kaggle Profile:** Automatically scans all profiles and selects whichever profile has an active Kaggle session or history.
+2. **Reuses Already Opened Tabs:** Automatically checks open tabs in Chrome (`driver.window_handles`), switches to whichever tab already has Kaggle or the target notebook open, and captures directly from that active tab.
+3. **Always Navigates Official References:** Opens each official reference Kaggle notebook (`saptarsi/...`), waits for full hydration, and captures authentic high-DPI browser screenshots.
+4. **Executes 'Copy & Edit' on Original Notebooks:** Automatically triggers Kaggle's "Copy & Edit" action on the original reference notebook, opens the interactive `/edit` session under the active profile, renames the title to the required assignment name, and captures the editor state.
+5. **Report Embedding & Safe Saving:** Injects both the original reference Kaggle URLs and the student's Copy & Edit submission URLs into the Word document (`.docx`), with automated lock protection to prevent file permission collisions.
 
 ---
 

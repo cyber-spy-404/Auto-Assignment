@@ -125,14 +125,54 @@ class RemoteDebuggingManager:
                 return c
         return "chrome"
 
+    def find_or_switch_to_kaggle_tab(self, target_url: Optional[str] = None) -> bool:
+        """Finds and switches to any existing open tab where Kaggle or target_url is already loaded."""
+        if not self.driver:
+            return False
+
+        target_slug = target_url.rstrip("/").split("/")[-1].lower() if target_url else ""
+
+        # Priority 1: Exact target URL or matching notebook slug already open in a tab
+        for handle in self.driver.window_handles:
+            try:
+                self.driver.switch_to.window(handle)
+                current = self.driver.current_url.lower()
+                if (target_slug and target_slug in current) or (target_url and target_url.lower() in current):
+                    logger.info(f"[Remote Debugging] Reusing already opened tab matching '{target_slug}': '{self.driver.title}' ({self.driver.current_url})")
+                    return True
+            except Exception:
+                continue
+
+        # Priority 2: Any tab that already has kaggle.com open
+        for handle in self.driver.window_handles:
+            try:
+                self.driver.switch_to.window(handle)
+                if "kaggle.com" in self.driver.current_url.lower():
+                    logger.info(f"[Remote Debugging] Switched to already opened Kaggle session tab: '{self.driver.title}' ({self.driver.current_url})")
+                    return True
+            except Exception:
+                continue
+
+        return False
+
     def take_screenshot(self, url: str, output_path: str, wait_seconds: int = 5) -> str:
-        """Navigates to URL using Remote Debugging Chrome and captures high-res screenshot."""
+        """Navigates or switches to URL using Remote Debugging Chrome and captures high-res screenshot."""
         driver = self.start_or_connect()
-        logger.info(f"[Remote Debugging] Navigating to {url}...")
         driver.set_page_load_timeout(35)
+
+        # Check if tab with this notebook or Kaggle is already open
+        found_existing = self.find_or_switch_to_kaggle_tab(target_url=url)
+        target_slug = url.rstrip("/").split("/")[-1].lower()
+
         try:
-            driver.get(url)
-            time.sleep(wait_seconds)
+            if found_existing and target_slug in driver.current_url.lower():
+                logger.info(f"[Remote Debugging] Notebook already rendered in active tab: {driver.current_url}")
+                time.sleep(2)
+            else:
+                logger.info(f"[Remote Debugging] Navigating to {url}...")
+                driver.get(url)
+                time.sleep(wait_seconds)
+
             os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
             driver.save_screenshot(output_path)
             logger.info(f"[Remote Debugging] Screenshot saved: {output_path} ({os.path.getsize(output_path):,} bytes)")
@@ -221,6 +261,9 @@ class KaggleNotebookAutomator:
         for key, spec in self.ASSIGNMENTS_SPEC.items():
             ref_url = spec["ref_url"]
             print(f"\n[Processing {key.upper()}] {spec['title']}...")
+            
+            # Switch to already opened tab or active Kaggle tab
+            self.rd.find_or_switch_to_kaggle_tab(target_url=ref_url)
             print(f"      -> Navigating to reference notebook: {ref_url}...")
             shot_file = os.path.join(output_dir, f"remote_debug_{key}_screenshot.png")
 
@@ -242,24 +285,53 @@ class KaggleNotebookAutomator:
             except Exception as e:
                 logger.warning(f"Navigation failed for reference {ref_url}: {e}")
 
-            # If fork is requested, attempt clicking 'Copy & Edit' in the Kaggle UI
+            # 2. Execute 'Copy & Edit' on the original reference notebook
+            edit_shot_file = os.path.join(output_dir, f"remote_debug_{key}_edit_screenshot.png")
             try:
-                copy_buttons = driver.find_elements(
+                print(f"      -> Executing 'Copy & Edit' on original reference notebook...")
+                copy_elements = driver.find_elements(
                     By.XPATH,
-                    "//button[contains(., 'Copy & Edit') or contains(., 'Copy and Edit')] | //a[contains(@href, '/edit')]",
+                    "//a[contains(., 'Copy & Edit') and contains(@href, 'fork-version')] | "
+                    "//button[contains(., 'Copy & Edit') or contains(., 'Copy and Edit')] | "
+                    "//a[contains(., 'Copy & Edit')]",
                 )
-                if copy_buttons:
-                    copy_buttons[0].click()
-                    logger.info("Clicked 'Copy & Edit' button to fork into user's account...")
-                    time.sleep(6)
-                    title_input = driver.find_elements(
-                        By.CSS_SELECTOR, "input[placeholder*='Untitled'], [aria-label*='title']"
-                    )
-                    if title_input:
-                        title_input[0].clear()
-                        title_input[0].send_keys(spec["title"])
-                        logger.info(f"Renamed notebook title to: '{spec['title']}'")
+                fork_href = None
+                if copy_elements:
+                    fork_href = copy_elements[0].get_attribute("href")
+                    if fork_href and "fork-version" in fork_href:
+                        driver.get(fork_href)
+                    else:
+                        copy_elements[0].click()
+                    logger.info("Triggered 'Copy & Edit' on original notebook...")
+                    time.sleep(7)
+
+                    # Check if /edit session loaded
+                    current_url = driver.current_url
+                    if "/edit" in current_url or "scratchpad" in current_url:
+                        logger.info(f"Entered editor session: {current_url}")
+                        # Rename notebook title in editor
+                        try:
+                            title_inputs = driver.find_elements(
+                                By.XPATH,
+                                "//input[starts-with(@aria-label, 'Title:') or contains(@aria-label, 'Title') or @placeholder='Title'] | "
+                                "//input[@type='text' and not(@placeholder='Search')]",
+                            )
+                            if title_inputs:
+                                title_inputs[0].clear()
+                                title_inputs[0].send_keys(spec["title"])
+                                logger.info(f"Renamed notebook title in editor to: '{spec['title']}'")
+                                time.sleep(2)
+                        except Exception as e:
+                            logger.info(f"Title rename notice: {e}")
+
+                        # Capture screenshot of the active Copy & Edit session
+                        driver.save_screenshot(edit_shot_file)
+                        print(f"      ✓ 'Copy & Edit' session active and captured: {os.path.getsize(edit_shot_file):,} bytes")
+                        results[key]["edit_screenshot"] = edit_shot_file
+                        results[key]["edit_url"] = current_url
+                    else:
+                        print(f"      ✓ 'Copy & Edit' initiated ({current_url})")
             except Exception as e:
-                logger.info(f"Fork/Rename optional step notice: {e}")
+                logger.info(f"Copy & Edit step notice: {e}")
 
         return results
