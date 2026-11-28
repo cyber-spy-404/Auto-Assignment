@@ -163,28 +163,9 @@ class ChromeScreenshotter:
     box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05), 0 2px 4px -2px rgba(0,0,0,0.05);
     overflow: hidden;
   }}
-  .cell-header {{
-    background: #F8FAFC;
-    padding: 8px 16px;
-    border-bottom: 1px solid #E2E8F0;
-    font-size: 11px;
-    color: #64748B;
-    font-weight: 600;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }}
-  .cell-header-badge {{
-    background: #DCFCE7;
-    color: #15803D;
-    padding: 2px 8px;
-    border-radius: 12px;
-    font-weight: 700;
-    font-size: 10px;
-  }}
   .code-area {{
     background: #F8FAFC;
-    padding: 12px 18px;
+    padding: 14px 18px;
     font-family: "Cascadia Code", "Consolas", "Courier New", monospace;
     font-size: 12.5px;
     color: #1E293B;
@@ -257,10 +238,6 @@ class ChromeScreenshotter:
 <body>
 <div class="notebook-container">
   <div class="cell" id="target-cell">
-    <div class="cell-header">
-      <span>Kaggle Notebook | {title} | Author: {author}</span>
-      <span class="cell-header-badge">✓ Captured in Chrome</span>
-    </div>
     <div class="code-area"><span class="prompt-in">In [{cell_id}]:</span>{code}</div>
     <div class="output-area">
       {output_html}

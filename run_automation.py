@@ -152,7 +152,14 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument(
         "--live-kaggle",
         action="store_true",
-        help="Use Google Chrome to visit and capture live screenshots of user's public Kaggle notebooks",
+        default=True,
+        help="Use Google Chrome to visit and capture live screenshots of Kaggle notebooks (default: True)",
+    )
+    parser.add_argument(
+        "--no-live-kaggle",
+        action="store_false",
+        dest="live_kaggle",
+        help="Skip navigating to live Kaggle notebooks in Chrome",
     )
     parser.add_argument(
         "--use-extension",
@@ -253,16 +260,32 @@ def render_all_chrome_screenshots(
         user_data_dir=user_data_dir,
         profile_folder=profile_folder,
     ) as cs:
-        # Fallback for any live shots not captured by remote debug
-        if capture_live_kaggle and kaggle_links:
-            for key, url in kaggle_links.items():
-                if f"kaggle_{key}" not in chrome_shots:
+        # Navigate Chrome to capture authentic live Kaggle reference and submission views
+        if capture_live_kaggle:
+            print("      -> Navigating Google Chrome to official Kaggle reference notebooks...")
+            for key, ref_url in ref_links.items():
+                shot_key = f"kaggle_{key}"
+                if shot_key not in chrome_shots:
                     try:
-                        p = cs.capture_live_kaggle_notebook(url, f"kaggle_{key}_live_chrome.png")
+                        p = cs.capture_live_kaggle_notebook(ref_url, f"{shot_key}_live_chrome.png")
                         if p:
-                            chrome_shots[f"kaggle_{key}"] = p
+                            chrome_shots[shot_key] = p
+                            print(f"      ✓ Navigated & captured live reference notebook ({key}): {os.path.basename(p)}")
                     except Exception as e:
-                        logger.warning(f"Could not capture live Kaggle notebook {url}: {e}")
+                        logger.warning(f"Could not capture reference notebook {ref_url}: {e}")
+
+            if kaggle_links:
+                print("      -> Navigating Google Chrome to student public submission notebooks...")
+                for key, user_url in kaggle_links.items():
+                    edit_key = f"kaggle_{key}_edit"
+                    if edit_key not in chrome_shots and user_url:
+                        try:
+                            p = cs.capture_live_kaggle_notebook(user_url, f"{edit_key}_live_chrome.png")
+                            if p:
+                                chrome_shots[edit_key] = p
+                                print(f"      ✓ Navigated & captured live submission notebook ({key}): {os.path.basename(p)}")
+                        except Exception as e:
+                            logger.warning(f"Could not capture submission notebook {user_url}: {e}")
 
         # -------------------------------------------------------------------
         # Assignment 1 Chrome Screenshots
