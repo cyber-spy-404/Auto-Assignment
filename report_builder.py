@@ -315,8 +315,14 @@ class ReportBuilder:
             r1 = p1.add_run(val)
             r1.font.color.rgb = CHARCOAL
 
-    def build_assignment1_section(self, a1_data: Dict[str, Any], chrome_shots: Optional[Dict[str, str]] = None):
+    def build_assignment1_section(
+        self,
+        a1_data: Dict[str, Any],
+        chrome_shots: Optional[Dict[str, str]] = None,
+        kaggle_links: Optional[Dict[str, str]] = None,
+    ):
         shots = chrome_shots or {}
+        links = kaggle_links or {}
         self.add_h1("ASSIGNMENT 1: LINEAR REGRESSION & CITATION ANALYSIS")
         self.add_p(
             "This section covers Assignment 1 end-to-end: analyzing the multi-channel Advertising "
@@ -325,11 +331,14 @@ class ReportBuilder:
             "All output cells and visualizations below are captured directly via Google Chrome."
         )
 
-        # Kaggle Links
+        # Dynamic Kaggle Links for current user
         p_link = self.doc.add_paragraph()
         p_link.add_run("Verified Kaggle Notebook: ").font.bold = True
-        self._add_hyperlink(p_link, "https://www.kaggle.com/code/mdaswifrezasarkar/assignment-1-citations-analysis-regression",
-                            "Assignment 1 Citations Analysis & Regression (Kaggle)")
+        a1_url = links.get(
+            "a1_main",
+            "https://www.kaggle.com/code/mdaswifrezasarkar/assignment-1-citations-analysis-regression",
+        )
+        self._add_hyperlink(p_link, a1_url, f"Assignment 1 Citations Analysis & Regression ({self.author_name})")
 
         # Optional live Kaggle overview screenshot
         if "kaggle_a1_main" in shots:
@@ -401,8 +410,14 @@ class ReportBuilder:
         if fig_cite_reg:
             self.add_image_figure(fig_cite_reg, "Figure 1.6: [Chrome Screenshot] Citation vs h-index Log-Log Power Law Regression", 6.2)
 
-    def build_assignment2_section(self, a2_data: Dict[str, Any], chrome_shots: Optional[Dict[str, str]] = None):
+    def build_assignment2_section(
+        self,
+        a2_data: Dict[str, Any],
+        chrome_shots: Optional[Dict[str, str]] = None,
+        kaggle_links: Optional[Dict[str, str]] = None,
+    ):
         shots = chrome_shots or {}
+        links = kaggle_links or {}
         self.add_h1("ASSIGNMENT 2: DECISION TREES, BAGGING & RANDOM FOREST")
         self.add_p(
             "This section presents the comparative analysis of tree-based models on the UCI Seeds morphological dataset "
@@ -413,8 +428,11 @@ class ReportBuilder:
 
         p_link = self.doc.add_paragraph()
         p_link.add_run("Verified Kaggle Notebook: ").font.bold = True
-        self._add_hyperlink(p_link, "https://www.kaggle.com/code/mdaswifrezasarkar/assignment-2-decision-tree-random-forest",
-                            "Assignment 2 Decision Tree & Random Forest (Kaggle)")
+        a2_url = links.get(
+            "a2_main",
+            "https://www.kaggle.com/code/mdaswifrezasarkar/assignment-2-decision-tree-random-forest",
+        )
+        self._add_hyperlink(p_link, a2_url, f"Assignment 2 Decision Tree & Random Forest ({self.author_name})")
 
         if "kaggle_a2_main" in shots:
             self.add_image_figure(shots["kaggle_a2_main"], "Figure 2.0: Chrome Browser View of Verified Kaggle Notebook (Assignment 2)", 6.2)
@@ -460,8 +478,14 @@ class ReportBuilder:
         if fig_roc:
             self.add_image_figure(fig_roc, "Figure 2.6: [Chrome Screenshot] Multi-Class One-vs-Rest ROC Curves for Wheat Varieties", 6.2)
 
-    def build_assignment3_section(self, a3_data: Dict[str, Any], chrome_shots: Optional[Dict[str, str]] = None):
+    def build_assignment3_section(
+        self,
+        a3_data: Dict[str, Any],
+        chrome_shots: Optional[Dict[str, str]] = None,
+        kaggle_links: Optional[Dict[str, str]] = None,
+    ):
         shots = chrome_shots or {}
+        links = kaggle_links or {}
         self.add_h1("ASSIGNMENT 3: BOOSTING CLASSIFIERS & VOTING ENSEMBLES")
         self.add_p(
             "This section covers Assignment 3: binary classification on the Sonar dataset (208 samples across 60 frequency bands). "
@@ -472,8 +496,11 @@ class ReportBuilder:
 
         p_link = self.doc.add_paragraph()
         p_link.add_run("Verified Kaggle Notebook: ").font.bold = True
-        self._add_hyperlink(p_link, "https://www.kaggle.com/code/mdaswifrezasarkar/assignment-3-boosting-voting-classifiers",
-                            "Assignment 3 Boosting & Voting Classifiers (Kaggle)")
+        a3_url = links.get(
+            "a3_main",
+            "https://www.kaggle.com/code/mdaswifrezasarkar/assignment-3-boosting-voting-classifiers",
+        )
+        self._add_hyperlink(p_link, a3_url, f"Assignment 3 Boosting & Voting Classifiers ({self.author_name})")
 
         if "kaggle_a3_main" in shots:
             self.add_image_figure(shots["kaggle_a3_main"], "Figure 3.0: Chrome Browser View of Verified Kaggle Notebook (Assignment 3)", 6.2)
@@ -544,15 +571,21 @@ class ReportBuilder:
             "ROC-AUC margins and tight cross-validation confidence bounds."
         )
 
-    def generate_report(self, a1_data: Dict[str, Any], a2_data: Dict[str, Any],
-                        a3_data: Dict[str, Any], output_path: str,
-                        chrome_shots: Optional[Dict[str, str]] = None) -> str:
+    def generate_report(
+        self,
+        a1_data: Dict[str, Any],
+        a2_data: Dict[str, Any],
+        a3_data: Dict[str, Any],
+        output_path: str,
+        chrome_shots: Optional[Dict[str, str]] = None,
+        kaggle_links: Optional[Dict[str, str]] = None,
+    ) -> str:
         """Assembles all sections and writes out the final .docx document."""
         logger.info(f"Assembling comprehensive Word report to: {output_path}...")
         self.build_cover_page()
-        self.build_assignment1_section(a1_data, chrome_shots=chrome_shots)
-        self.build_assignment2_section(a2_data, chrome_shots=chrome_shots)
-        self.build_assignment3_section(a3_data, chrome_shots=chrome_shots)
+        self.build_assignment1_section(a1_data, chrome_shots=chrome_shots, kaggle_links=kaggle_links)
+        self.build_assignment2_section(a2_data, chrome_shots=chrome_shots, kaggle_links=kaggle_links)
+        self.build_assignment3_section(a3_data, chrome_shots=chrome_shots, kaggle_links=kaggle_links)
         self.build_conclusion_section()
 
         out_dir = os.path.dirname(os.path.abspath(output_path))

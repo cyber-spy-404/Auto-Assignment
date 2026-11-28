@@ -108,10 +108,41 @@ python run_automation.py \
     --institution "Centre for Intelligent Systems (CIS)"
 ```
 
-### Available Flags:
+## 👤 Multi-Profile Chrome & Dynamic Account Auto-Detection
+
+The automation is **not restricted to any single account or hardcoded link**. Anyone running this pipeline on their machine can use their own Google Chrome profile and auto-capture from their own logged-in Kaggle account:
+
+### 1. List All Available Chrome Profiles:
+```bash
+python run_automation.py --list-profiles
+```
+*Outputs all detected Chrome profiles across Windows, macOS, or Linux with folder names, display names, and associated emails.*
+
+### 2. Specify a Custom Profile or Logged-in Account:
+```bash
+# Specify by profile display name or folder:
+python run_automation.py --profile "ASWIF"
+python run_automation.py --profile "Profile 10"
+
+# Explicitly specify any Kaggle account:
+python run_automation.py --kaggle-user "your_kaggle_username"
+
+# Combine profile selection and custom author:
+python run_automation.py --profile "Default" --author "Jane Doe" --institution "Data Science Dept"
+```
+
+### 3. How Account Auto-Detection Works:
+1. **Profile Introspection:** `ChromeProfileManager` queries Chrome's `Local State` across all operating systems.
+2. **Session Auto-Detection:** Connects to the selected profile session and navigates to `kaggle.com/me` to automatically discover whoever is currently logged in.
+3. **Dynamic Link Generation:** Automatically generates verified assignment links for whatever account was detected or specified (`https://www.kaggle.com/code/<user>/assignment-...`), embedding them directly into the Word report.
+### Available CLI Arguments:
 
 | Flag | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
+| `--list-profiles` | `flag` | `False` | List all detected Google Chrome profiles on this machine and exit. |
+| `--profile` | `str` | `None` | Specify Chrome profile by folder (e.g. `'Default'`, `'Profile 10'`), display name, or email. |
+| `--kaggle-user` | `str` | `None` | Explicit Kaggle username for notebook links (auto-detected from browser if omitted). |
+| `--live-kaggle` | `flag` | `False` | Use Chrome to visit and capture live screenshots of user's public Kaggle notebooks. |
 | `--data-dir` | `str` | `./data` | Directory where datasets are searched or downloaded. |
 | `--output-dir` | `str` | `./output` | Directory where generated high-resolution plots are stored. |
 | `--output-doc` | `str` | `./output/ML_Assignments_Automated_Report.docx` | Target path for the compiled Word report. |

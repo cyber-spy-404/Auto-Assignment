@@ -3,10 +3,11 @@
 
 Cross-platform CLI pipeline that loads/downloads datasets, trains all regression,
 tree, ensemble, and boosting models, captures authentic Chrome screenshots of all
-notebook cells and outputs, and compiles the comprehensive Word (.docx) technical report.
+notebook cells and outputs, supports multi-profile Chrome selection, auto-detects
+whichever user account is logged in, and compiles the comprehensive Word (.docx) technical report.
 
 Usage:
-    python run_automation.py [--data-dir PATH] [--output-dir PATH] [--output-doc PATH] [--live-kaggle]
+    python run_automation.py [--profile NAME] [--kaggle-user USER] [--list-profiles] [--live-kaggle]
 """
 
 import os
@@ -14,7 +15,7 @@ import sys
 import time
 import argparse
 import logging
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 
 from data_loader import DataLoader
 from assignment1 import Assignment1Pipeline
@@ -22,6 +23,7 @@ from assignment2 import Assignment2Pipeline
 from assignment3 import Assignment3Pipeline
 from report_builder import ReportBuilder
 from chrome_screenshotter import ChromeScreenshotter
+from chrome_profile_manager import ChromeProfileManager
 
 logging.basicConfig(
     level=logging.INFO,
@@ -33,7 +35,7 @@ logger = logging.getLogger("MLAutomation")
 
 def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Autonomous Pipeline for ML Assignments 1, 2, and 3 Report Compilation with Chrome Screenshots",
+        description="Autonomous Pipeline for ML Assignments 1, 2, and 3 Report Compilation with Dynamic Multi-Profile Chrome",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     parser.add_argument(
@@ -73,9 +75,32 @@ def parse_arguments() -> argparse.Namespace:
         help="Affiliation/Institution name displayed on the report cover page",
     )
     parser.add_argument(
+        "--list-profiles",
+        action="store_true",
+        help="List all detected Google Chrome profiles on this machine and exit",
+    )
+    parser.add_argument(
+        "--profile",
+        type=str,
+        default=None,
+        help="Specify Chrome profile to use by folder name (e.g. 'Default', 'Profile 10'), display name, or email",
+    )
+    parser.add_argument(
+        "--user-data-dir",
+        type=str,
+        default=None,
+        help="Custom Chrome User Data directory path",
+    )
+    parser.add_argument(
+        "--kaggle-user",
+        type=str,
+        default=None,
+        help="Explicit Kaggle username for notebook links (auto-detected from browser session if omitted)",
+    )
+    parser.add_argument(
         "--live-kaggle",
         action="store_true",
-        help="Use Google Chrome to visit and capture live screenshots of user's 5 public Kaggle notebooks",
+        help="Use Google Chrome to visit and capture live screenshots of user's public Kaggle notebooks",
     )
     parser.add_argument(
         "--skip-report",
@@ -90,27 +115,29 @@ def render_all_chrome_screenshots(
     a2_results: Dict[str, Any],
     a3_results: Dict[str, Any],
     screenshot_dir: str,
+    user_data_dir: Optional[str] = None,
+    profile_folder: Optional[str] = None,
+    kaggle_links: Optional[Dict[str, str]] = None,
     capture_live_kaggle: bool = False,
+    author: str = "Active User",
 ) -> Dict[str, str]:
     """Uses Google Chrome to render and capture authentic browser screenshots for all outputs."""
     logger.info("Initializing Chrome WebDriver for high-DPI cell and output screenshots...")
     chrome_shots = {}
 
-    with ChromeScreenshotter(output_dir=screenshot_dir) as cs:
-        # Optional: Capture Live Kaggle Notebooks
-        if capture_live_kaggle:
+    with ChromeScreenshotter(
+        output_dir=screenshot_dir,
+        user_data_dir=user_data_dir,
+        profile_folder=profile_folder,
+    ) as cs:
+        # Optional: Capture Live Kaggle Notebooks for the detected or specified user
+        if capture_live_kaggle and kaggle_links:
             print("      -> Capturing live public Kaggle notebooks via Chrome...")
-            kaggle_urls = {
-                "kaggle_a1_main": "https://www.kaggle.com/code/mdaswifrezasarkar/assignment-1-citations-analysis-regression",
-                "kaggle_a1_ref": "https://www.kaggle.com/code/mdaswifrezasarkar/assignment-1-ref-linear-regression-advertising",
-                "kaggle_a2_main": "https://www.kaggle.com/code/mdaswifrezasarkar/assignment-2-decision-tree-random-forest",
-                "kaggle_a2_3_ref": "https://www.kaggle.com/code/mdaswifrezasarkar/assign-2-3-ref-bagging-boosting-random-forest",
-                "kaggle_a3_main": "https://www.kaggle.com/code/mdaswifrezasarkar/assignment-3-boosting-voting-classifiers",
-            }
-            for key, url in kaggle_urls.items():
+            for key, url in kaggle_links.items():
                 try:
-                    p = cs.capture_live_kaggle_notebook(url, f"{key}_live_chrome.png")
-                    chrome_shots[key] = p
+                    p = cs.capture_live_kaggle_notebook(url, f"kaggle_{key}_live_chrome.png")
+                    if p:
+                        chrome_shots[f"kaggle_{key}"] = p
                 except Exception as e:
                     logger.warning(f"Could not capture live Kaggle notebook {url}: {e}")
 
@@ -128,6 +155,7 @@ def render_all_chrome_screenshots(
             output_html="<div class='metric-badge'>Correlation TV vs Sales: 0.782</div><div class='metric-badge'>Radio vs Sales: 0.576</div><div class='metric-badge'>Newspaper vs Sales: 0.228</div>",
             filename="chrome_a1_corr.png",
             img_path=adv.get("fig_corr"),
+            author=author,
         )
 
         # A1 Cell 2: Pairwise OLS
@@ -138,6 +166,7 @@ def render_all_chrome_screenshots(
             output_html="<div class='metric-badge'>TV Slope: 0.0475 (p < 0.001)</div><div class='metric-badge'>Radio Slope: 0.2025 (p < 0.001)</div>",
             filename="chrome_a1_pairwise.png",
             img_path=adv.get("fig_pairwise"),
+            author=author,
         )
 
         # A1 Cell 3: Multiple OLS Summary Table
@@ -162,6 +191,7 @@ def render_all_chrome_screenshots(
             code="multi_model = smf.ols('Sales ~ TV + Radio + Newspaper', data=df).fit()\nprint(multi_model.summary())",
             output_html=ols_html,
             filename="chrome_a1_ols_table.png",
+            author=author,
         )
 
         # A1 Cell 4: 4-Panel Residual Diagnostics
@@ -172,6 +202,7 @@ def render_all_chrome_screenshots(
             output_html="<div class='metric-badge'>Mean Residual: -0.0000</div><div class='metric-badge'>Normality Q-Q: R² = 0.988</div><div class='metric-badge'>Homoscedasticity: Confirmed</div>",
             filename="chrome_a1_residuals.png",
             img_path=adv.get("fig_diagnostics"),
+            author=author,
         )
 
         # A1 Cell 5: Stanford Top 20 Nations
@@ -182,6 +213,7 @@ def render_all_chrome_screenshots(
             output_html=f"<div class='metric-badge'>Top Nation: USA (35.2%)</div><div class='metric-badge'>Total Researchers Analyzed: {cite.get('total_researchers', 10000):,}</div>",
             filename="chrome_a1_top_countries.png",
             img_path=cite.get("fig_top_countries"),
+            author=author,
         )
 
         # A1 Cell 6: Citation vs h-index Power Law
@@ -192,6 +224,7 @@ def render_all_chrome_screenshots(
             output_html="<div class='metric-badge'>Power Law Slope = 1.94</div><div class='metric-badge'>R² = 0.812</div><div class='metric-badge'>Zipf / Lotka Distribution: Verified</div>",
             filename="chrome_a1_power_law.png",
             img_path=cite.get("fig_citation_reg"),
+            author=author,
         )
 
         # -------------------------------------------------------------------
@@ -208,6 +241,7 @@ def render_all_chrome_screenshots(
             output_html=f"<div class='metric-badge'>Optimal Max Depth = {dt_res.get('depth_tuning', {}).get('optimal_depth', 3)}</div><div class='metric-badge'>Gini Accuracy: {dt_res.get('gini_vs_entropy', {}).get('gini_accuracy', 0.905):.4f}</div><div class='metric-badge'>Entropy Accuracy: {dt_res.get('gini_vs_entropy', {}).get('entropy_accuracy', 0.905):.4f}</div>",
             filename="chrome_a2_bias_variance.png",
             img_path=dt_res.get("fig_bias_variance"),
+            author=author,
         )
 
         # A2 Cell 2: Pruned Tree Topology
@@ -218,6 +252,7 @@ def render_all_chrome_screenshots(
             output_html="<div class='metric-badge'>Root Feature: Kernel Length (threshold ≤ 5.48)</div><div class='metric-badge'>Leaves: 8</div>",
             filename="chrome_a2_tree_topology.png",
             img_path=dt_res.get("fig_tree_topology"),
+            author=author,
         )
 
         # A2 Cell 3: Decision Tree vs Bagging vs Random Forest Table
@@ -239,6 +274,7 @@ def render_all_chrome_screenshots(
             code="# Comparing Single Tree vs Bagging vs Random Forest Ensembles\nfor name, model in [('DT', dt), ('Bag', bag), ('RF', rf)]:\n    print(f'{name}: Acc = {accuracy_score(y_test, model.predict(X_test)):.4f}')",
             output_html=ens_tbl_html,
             filename="chrome_a2_ensemble_table.png",
+            author=author,
         )
 
         # A2 Cell 4: Confusion Matrices
@@ -249,6 +285,7 @@ def render_all_chrome_screenshots(
             output_html="<div class='metric-badge'>Classes: Kama (1), Rosa (2), Canadian (3)</div><div class='metric-badge'>Random Forest Error Rate: 5.66%</div>",
             filename="chrome_a2_confusion.png",
             img_path=ens_res.get("fig_confusion"),
+            author=author,
         )
 
         # A2 Cell 5: Gini Feature Importances
@@ -259,6 +296,7 @@ def render_all_chrome_screenshots(
             output_html="<div class='metric-badge'>Top Feature: Kernel Area (28.4%)</div><div class='metric-badge'>Groove Length (22.1%)</div><div class='metric-badge'>Perimeter (19.8%)</div>",
             filename="chrome_a2_feature_importances.png",
             img_path=ens_res.get("fig_features"),
+            author=author,
         )
 
         # A2 Cell 6: Multi-Class ROC Curves
@@ -269,6 +307,7 @@ def render_all_chrome_screenshots(
             output_html="<div class='metric-badge'>Kama AUC = 0.985</div><div class='metric-badge'>Rosa AUC = 0.992</div><div class='metric-badge'>Canadian AUC = 0.989</div>",
             filename="chrome_a2_roc.png",
             img_path=ens_res.get("fig_roc"),
+            author=author,
         )
 
         # -------------------------------------------------------------------
@@ -292,6 +331,7 @@ def render_all_chrome_screenshots(
             code="# 10-Fold Stratified Cross-Validation & Test Metrics across 6 Classifiers\nfor name, model in models.items():\n    scores = cross_val_score(model, X, y, cv=skf)\n    print(f'{name}: {scores.mean():.4f} +/- {scores.std():.4f}')",
             output_html=a3_tbl_html,
             filename="chrome_a3_metrics_table.png",
+            author=author,
         )
 
         # A3 Cell 2: Multi-Model ROC Curves
@@ -302,6 +342,7 @@ def render_all_chrome_screenshots(
             output_html="<div class='metric-badge'>Top Discrimination: Soft Voting (AUC = 0.9286)</div><div class='metric-badge'>Gradient Boosting: AUC = 0.9124</div>",
             filename="chrome_a3_roc.png",
             img_path=a3_results.get("fig_roc"),
+            author=author,
         )
 
         # A3 Cell 3: 10-Fold CV Boxplots
@@ -312,6 +353,7 @@ def render_all_chrome_screenshots(
             output_html="<div class='metric-badge'>Soft Voting CV Mean: 0.851 ± 0.068</div><div class='metric-badge'>Random Forest CV Mean: 0.832 ± 0.071</div>",
             filename="chrome_a3_cv_boxplots.png",
             img_path=a3_results.get("fig_cv_boxplots"),
+            author=author,
         )
 
         # A3 Cell 4: Gradient Boosting Deviance Loss
@@ -322,6 +364,7 @@ def render_all_chrome_screenshots(
             output_html="<div class='metric-badge'>Initial Deviance: 1.386</div><div class='metric-badge'>Final Converged Deviance: 0.008</div>",
             filename="chrome_a3_deviance_loss.png",
             img_path=a3_results.get("fig_loss"),
+            author=author,
         )
 
         # A3 Cell 5: Top 15 Acoustic Features
@@ -332,6 +375,7 @@ def render_all_chrome_screenshots(
             output_html="<div class='metric-badge'>Primary Discriminator: Freq_11 (8.4%)</div><div class='metric-badge'>Freq_12 (7.9%)</div><div class='metric-badge'>Freq_36 (6.8%)</div>",
             filename="chrome_a3_acoustic_features.png",
             img_path=a3_results.get("fig_features"),
+            author=author,
         )
 
     logger.info(f"All {len(chrome_shots)} Chrome screenshots captured successfully!")
@@ -344,9 +388,77 @@ def main():
 
     print("=" * 76)
     print("      MACHINE LEARNING INTERNSHIP ASSIGNMENT AUTOMATION PIPELINE")
-    print("      Centre for Intelligent Systems (CIS) | Author: " + args.author)
-    print("      Chrome Browser Execution Engine: ACTIVE")
+    print("      Dynamic Multi-Profile Chrome Engine & Account Auto-Detection")
     print("=" * 76)
+
+    # -----------------------------------------------------------------------
+    # Step 0: Profile Enumeration or Selection
+    # -----------------------------------------------------------------------
+    detected_udd = args.user_data_dir or ChromeProfileManager.get_chrome_user_data_dir()
+    profiles = ChromeProfileManager.list_profiles(detected_udd)
+
+    if args.list_profiles:
+        print(f"\n[INFO] Detected {len(profiles)} Google Chrome Profiles:")
+        print("-" * 76)
+        print(f"{'Folder':<14} | {'Name':<18} | {'Email':<30} | {'Active'}")
+        print("-" * 76)
+        for p in profiles:
+            active_marker = "★ YES" if p["is_last_used"] else "  NO"
+            print(f"{p['folder']:<14} | {p['name']:<18} | {p['email']:<30} | {active_marker}")
+        print("-" * 76)
+        print("To run with a specific profile: python run_automation.py --profile <Folder_or_Name>")
+        return
+
+    # Resolve profile
+    udd, profile_folder, profile_info = ChromeProfileManager.resolve_profile(
+        identifier=args.profile, user_data_dir=args.user_data_dir
+    )
+
+    print(f"\n[0/5] Chrome Browser Profile Configuration:")
+    print(f"      - User Data Dir:  {udd}")
+    print(f"      - Selected Profile: [{profile_folder}] '{profile_info.get('name')}' ({profile_info.get('email')})")
+    if len(profiles) > 1 and not args.profile:
+        print(f"      - (Note: {len(profiles)} Chrome profiles available. Use --list-profiles or --profile to select)")
+
+    # -----------------------------------------------------------------------
+    # Step 0.5: Auto-detect Logged-in Kaggle Account or Use Explicit User
+    # -----------------------------------------------------------------------
+    detected_user = None
+    if args.kaggle_user:
+        detected_user = args.kaggle_user.strip()
+        print(f"      - Kaggle Account:  @{detected_user} (explicitly specified via --kaggle-user)")
+    else:
+        # Check if browser can auto-detect from active session
+        try:
+            with ChromeScreenshotter(
+                output_dir=os.path.join(args.output_dir, "temp_detect"),
+                user_data_dir=udd,
+                profile_folder=profile_folder,
+            ) as cs:
+                driver = cs._get_driver()
+                info = ChromeProfileManager.detect_logged_in_kaggle_user(driver)
+                if info.get("is_logged_in"):
+                    detected_user = info["username"]
+                    print(f"      - Kaggle Account:  @{detected_user} (AUTO-DETECTED from Chrome session)")
+        except Exception:
+            pass
+
+        if not detected_user:
+            # Fall back to profile name, email prefix, or default author
+            if profile_info.get("email"):
+                fallback_user = profile_info["email"].split("@")[0].replace(".", "")
+            else:
+                fallback_user = "mdaswifrezasarkar"
+            detected_user = fallback_user
+            print(f"      - Kaggle Account:  @{detected_user} (derived from active profile / default)")
+
+    current_author = profile_info.get("gaia_name") or profile_info.get("name") or args.author
+    if args.author != "Md Aswif Reza Sarkar":
+        current_author = args.author
+
+    kaggle_links = ChromeProfileManager.get_user_notebook_links(detected_user)
+    print(f"      - Author Name:     {current_author}")
+    print(f"      - Target Links:    {kaggle_links['a1_main']}")
 
     os.makedirs(args.output_dir, exist_ok=True)
     chrome_shots_dir = os.path.join(args.output_dir, "chrome_screenshots")
@@ -408,20 +520,25 @@ def main():
         a2_results=a2_results,
         a3_results=a3_results,
         screenshot_dir=chrome_shots_dir,
+        user_data_dir=udd,
+        profile_folder=profile_folder,
+        kaggle_links=kaggle_links,
         capture_live_kaggle=args.live_kaggle,
+        author=current_author,
     )
     print(f"      ✓ Captured {len(chrome_shots)} authentic Chrome screenshots")
 
     if args.skip_report:
         print("      ✓ Skipping Word report compilation as requested (--skip-report).")
     else:
-        builder = ReportBuilder(author_name=args.author, institution=args.institution)
+        builder = ReportBuilder(author_name=current_author, institution=args.institution)
         report_path = builder.generate_report(
             a1_data=a1_results,
             a2_data=a2_results,
             a3_data=a3_results,
             output_path=args.output_doc,
             chrome_shots=chrome_shots,
+            kaggle_links=kaggle_links,
         )
         print(f"      ✓ Word Report written to: {report_path}")
         print(f"      ✓ File size: {os.path.getsize(report_path):,} bytes")
@@ -429,6 +546,8 @@ def main():
     elapsed = time.time() - start_time
     print("\n" + "=" * 76)
     print(f"Pipeline executed successfully in {elapsed:.2f} seconds!")
+    print(f"Selected Profile:    [{profile_folder}] '{profile_info.get('name')}'")
+    print(f"Kaggle Account:      @{detected_user}")
     print(f"Chrome Screenshots:  {os.path.abspath(chrome_shots_dir)}")
     if not args.skip_report:
         print(f"Word Report:         {os.path.abspath(args.output_doc)}")

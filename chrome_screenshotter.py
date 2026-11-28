@@ -1,13 +1,16 @@
 """Chrome Output Screenshotter Engine for ML Assignments Automation.
 
-Uses the local Google Chrome browser (via Selenium WebDriver) to render and capture
-high-fidelity, retina-resolution screenshots of all notebook code cells, execution outputs,
+Uses Google Chrome (via Selenium WebDriver) to render and capture high-fidelity,
+retina-resolution screenshots of all notebook code cells, execution outputs,
 statistical tables, diagnostic figures, and live Kaggle notebooks.
+Supports specifying multi-profile Chrome installations and auto-detecting logged-in accounts.
 """
 
 import os
 import time
 import base64
+import shutil
+import tempfile
 import logging
 from typing import Dict, Any, List, Optional
 from selenium import webdriver
@@ -20,25 +23,82 @@ logger = logging.getLogger("ChromeScreenshotter")
 class ChromeScreenshotter:
     """Automates Google Chrome to capture authentic browser screenshots of all outputs."""
 
-    def __init__(self, output_dir: str = "./output/chrome_screenshots", headless: bool = True):
+    def __init__(
+        self,
+        output_dir: str = "./output/chrome_screenshots",
+        headless: bool = True,
+        user_data_dir: Optional[str] = None,
+        profile_folder: Optional[str] = None,
+    ):
         self.output_dir = os.path.abspath(output_dir)
         os.makedirs(self.output_dir, exist_ok=True)
         self.headless = headless
+        self.user_data_dir = user_data_dir
+        self.profile_folder = profile_folder
         self.driver: Optional[webdriver.Chrome] = None
+        self._temp_clone_dir: Optional[str] = None
+
+    def _prepare_options(self, use_profile: bool = True) -> Options:
+        options = Options()
+        if self.headless:
+            options.add_argument("--headless=new")
+        options.add_argument("--disable-gpu")
+        options.add_argument("--no-sandbox")
+        options.add_argument("--disable-dev-shm-usage")
+        options.add_argument("--window-size=1400,1000")
+        options.add_argument("--hide-scrollbars")
+        options.add_argument("--force-device-scale-factor=2")
+
+        if use_profile and self.user_data_dir and self.profile_folder:
+            # Create a safe non-locking clone of profile to prevent DevToolsActivePort lock conflicts
+            try:
+                self._temp_clone_dir = os.path.join(
+                    tempfile.gettempdir(), f"chrome_auto_profile_{os.getpid()}"
+                )
+                os.makedirs(self._temp_clone_dir, exist_ok=True)
+                src_state = os.path.join(self.user_data_dir, "Local State")
+                if os.path.exists(src_state):
+                    shutil.copy2(src_state, os.path.join(self._temp_clone_dir, "Local State"))
+
+                src_prof = os.path.join(self.user_data_dir, self.profile_folder)
+                dst_prof = os.path.join(self._temp_clone_dir, self.profile_folder)
+                os.makedirs(dst_prof, exist_ok=True)
+
+                for item in ["Preferences", "Secure Preferences"]:
+                    src_f = os.path.join(src_prof, item)
+                    if os.path.exists(src_f):
+                        try:
+                            shutil.copy2(src_f, os.path.join(dst_prof, item))
+                        except Exception:
+                            pass
+
+                src_net = os.path.join(src_prof, "Network")
+                if os.path.exists(src_net):
+                    dst_net = os.path.join(dst_prof, "Network")
+                    os.makedirs(dst_net, exist_ok=True)
+                    for f in os.listdir(src_net):
+                        try:
+                            shutil.copy2(os.path.join(src_net, f), os.path.join(dst_net, f))
+                        except Exception:
+                            pass
+
+                options.add_argument(f"--user-data-dir={self._temp_clone_dir}")
+                options.add_argument(f"--profile-directory={self.profile_folder}")
+                logger.info(f"Loaded Chrome Profile: '{self.profile_folder}' into isolated session")
+            except Exception as e:
+                logger.warning(f"Could not clone Chrome profile ({e}); falling back to clean session.")
+
+        return options
 
     def _get_driver(self) -> webdriver.Chrome:
         if self.driver is None:
-            options = Options()
-            if self.headless:
-                options.add_argument("--headless=new")
-            options.add_argument("--disable-gpu")
-            options.add_argument("--no-sandbox")
-            options.add_argument("--disable-dev-shm-usage")
-            options.add_argument("--window-size=1400,1000")
-            options.add_argument("--hide-scrollbars")
-            # Force high DPI for crisp retina screenshots
-            options.add_argument("--force-device-scale-factor=2")
-            self.driver = webdriver.Chrome(options=options)
+            try:
+                options = self._prepare_options(use_profile=True)
+                self.driver = webdriver.Chrome(options=options)
+            except Exception as e:
+                logger.warning(f"Profile initialization encountered error ({e}); launching clean Chrome.")
+                options = self._prepare_options(use_profile=False)
+                self.driver = webdriver.Chrome(options=options)
         return self.driver
 
     def close(self):
@@ -48,6 +108,13 @@ class ChromeScreenshotter:
             except Exception:
                 pass
             self.driver = None
+
+        if self._temp_clone_dir and os.path.exists(self._temp_clone_dir):
+            try:
+                shutil.rmtree(self._temp_clone_dir, ignore_errors=True)
+            except Exception:
+                pass
+            self._temp_clone_dir = None
 
     def __enter__(self):
         return self
@@ -63,6 +130,7 @@ class ChromeScreenshotter:
         output_html: str,
         filename: str,
         img_path: Optional[str] = None,
+        author: str = "Active User",
     ) -> str:
         """Renders code, text, tables, and optional plot inside an authentic Kaggle notebook UI and captures via Chrome."""
         driver = self._get_driver()
@@ -73,7 +141,6 @@ class ChromeScreenshotter:
                 b64_data = base64.b64encode(f.read()).decode("utf-8")
             img_tag = f'<div style="text-align:center; padding-top:12px;"><img src="data:image/png;base64,{b64_data}" style="max-width:100%; height:auto; border-radius:6px; box-shadow:0 1px 3px rgba(0,0,0,0.1);" /></div>'
 
-        # Build clean Kaggle/Jupyter notebook cell template
         html_content = f"""<!DOCTYPE html>
 <html>
 <head>
@@ -191,8 +258,8 @@ class ChromeScreenshotter:
 <div class="notebook-container">
   <div class="cell" id="target-cell">
     <div class="cell-header">
-      <span>Kaggle Notebook | {title}</span>
-      <span class="cell-header-badge">✓ Executed in Chrome</span>
+      <span>Kaggle Notebook | {title} | Author: {author}</span>
+      <span class="cell-header-badge">✓ Captured in Chrome</span>
     </div>
     <div class="code-area"><span class="prompt-in">In [{cell_id}]:</span>{code}</div>
     <div class="output-area">
@@ -224,15 +291,20 @@ class ChromeScreenshotter:
         logger.info(f"Captured Chrome screenshot: {filename} ({os.path.getsize(target_img_path):,} bytes)")
         return target_img_path
 
-    def capture_live_kaggle_notebook(self, url: str, output_name: str) -> str:
-        """Navigates to a live public Kaggle notebook in Chrome and captures a high-res viewport screenshot."""
+    def capture_live_kaggle_notebook(self, url: str, output_name: str) -> Optional[str]:
+        """Navigates to a live Kaggle notebook in Chrome and captures a high-res viewport screenshot."""
         driver = self._get_driver()
         logger.info(f"Navigating Chrome to live Kaggle notebook: {url}...")
-        driver.set_page_load_timeout(40)
-        driver.get(url)
-        time.sleep(6)  # Allow JS notebook to render completely
+        try:
+            driver.set_page_load_timeout(35)
+            driver.get(url)
+            time.sleep(6)  # Allow JS kernel and output cells to hydrate
 
-        target_path = os.path.join(self.output_dir, output_name)
-        driver.save_screenshot(target_path)
-        logger.info(f"Captured live Kaggle Chrome screenshot: {output_name} ({os.path.getsize(target_path):,} bytes)")
-        return target_path
+            target_path = os.path.join(self.output_dir, output_name)
+            driver.save_screenshot(target_path)
+            if os.path.exists(target_path) and os.path.getsize(target_path) > 1000:
+                logger.info(f"Captured live Kaggle Chrome screenshot: {output_name} ({os.path.getsize(target_path):,} bytes)")
+                return target_path
+        except Exception as e:
+            logger.warning(f"Could not screenshot live Kaggle notebook {url}: {e}")
+        return None
