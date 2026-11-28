@@ -24,6 +24,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.linear_model import LogisticRegression
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.svm import SVC
+from sklearn.calibration import CalibratedClassifierCV
 from sklearn.tree import DecisionTreeClassifier
 from sklearn.ensemble import (
     AdaBoostClassifier, GradientBoostingClassifier, VotingClassifier
@@ -185,7 +186,17 @@ class Assignment3Pipeline:
         # -------------------------------------------------------------------
         lr_pipe = make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000, random_state=42))
         knn_pipe = make_pipeline(StandardScaler(), KNeighborsClassifier(n_neighbors=10))
-        svc_pipe = make_pipeline(StandardScaler(), SVC(gamma="auto", probability=True, random_state=42))
+
+        # Replace deprecated SVC(probability=True) in sklearn 1.9+ with version-safe CalibratedClassifierCV
+        cal_params = inspect.signature(CalibratedClassifierCV.__init__).parameters
+        cal_est_param = "estimator" if "estimator" in cal_params else "base_estimator"
+        cal_kwargs = {
+            cal_est_param: SVC(gamma="auto", random_state=42),
+            "cv": 5,
+        }
+        if "ensemble" in cal_params:
+            cal_kwargs["ensemble"] = False
+        svc_pipe = make_pipeline(StandardScaler(), CalibratedClassifierCV(**cal_kwargs))
 
         ada_pipe = make_pipeline(
             StandardScaler(),
