@@ -268,9 +268,13 @@ def render_all_chrome_screenshots(
             for key, ref_url in ref_links.items():
                 shot_key = f"kaggle_{key}"
                 if shot_key not in chrome_shots:
+                    rd_ref = os.path.join(screenshot_dir, f"remote_debug_{key}_screenshot.png")
+                    if os.path.exists(rd_ref) and os.path.getsize(rd_ref) > 70000:
+                        chrome_shots[shot_key] = rd_ref
+                        continue
                     try:
                         p = cs.capture_live_kaggle_notebook(ref_url, f"{shot_key}_live_chrome.png")
-                        if p:
+                        if p and os.path.exists(p) and os.path.getsize(p) > 65000:
                             chrome_shots[shot_key] = p
                             print(f"      ✓ Navigated & captured live reference notebook ({key}): {os.path.basename(p)}")
                     except Exception as e:
@@ -281,13 +285,26 @@ def render_all_chrome_screenshots(
                 for key, user_url in kaggle_links.items():
                     edit_key = f"kaggle_{key}_edit"
                     if edit_key not in chrome_shots and user_url:
+                        # Priority: if an authentic active editor session was captured, use it!
+                        rd_edit = os.path.join(screenshot_dir, f"remote_debug_{key}_edit_screenshot.png")
+                        if os.path.exists(rd_edit) and os.path.getsize(rd_edit) > 70000:
+                            chrome_shots[edit_key] = rd_edit
+                            print(f"      ✓ Loaded authentic active editor session ({key}): {os.path.basename(rd_edit)}")
+                            continue
+
                         try:
                             p = cs.capture_live_kaggle_notebook(user_url, f"{edit_key}_live_chrome.png")
-                            if p:
+                            if p and os.path.exists(p) and os.path.getsize(p) > 65000:
                                 chrome_shots[edit_key] = p
                                 print(f"      ✓ Navigated & captured live submission notebook ({key}): {os.path.basename(p)}")
                         except Exception as e:
                             logger.warning(f"Could not capture submission notebook {user_url}: {e}")
+
+        # Purge any 404 goose images (<= 65KB)
+        for k, v in list(chrome_shots.items()):
+            if v and os.path.exists(v) and os.path.getsize(v) <= 65000:
+                logger.warning(f"Discarding 404 goose image from shots: {k} -> {v}")
+                del chrome_shots[k]
 
         # -------------------------------------------------------------------
         # Assignment 1 Chrome Screenshots

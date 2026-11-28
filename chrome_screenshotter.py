@@ -277,11 +277,20 @@ class ChromeScreenshotter:
             driver.get(url)
             time.sleep(6)  # Allow JS kernel and output cells to hydrate
 
+            # 404 Validation: Ensure page is NOT Kaggle's "We can't find that page" error
+            page_src = driver.page_source.lower()
+            if "we can't find that page" in page_src or "page not found" in driver.title.lower() or "404" in driver.title:
+                logger.warning(f"Kaggle returned 404 error page for {url}. Discarding screenshot.")
+                return None
+
             target_path = os.path.join(self.output_dir, output_name)
             driver.save_screenshot(target_path)
-            if os.path.exists(target_path) and os.path.getsize(target_path) > 1000:
+            if os.path.exists(target_path) and os.path.getsize(target_path) > 65000:
                 logger.info(f"Captured live Kaggle Chrome screenshot: {output_name} ({os.path.getsize(target_path):,} bytes)")
                 return target_path
+            elif os.path.exists(target_path):
+                os.remove(target_path)
+                return None
         except Exception as e:
             logger.warning(f"Could not screenshot live Kaggle notebook {url}: {e}")
         return None

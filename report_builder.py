@@ -421,6 +421,17 @@ class ReportBuilder:
         if not os.path.exists(img_path):
             logger.warning(f"Image figure not found: {img_path}")
             return
+
+        # Reject corrupt or 404 goose images (Kaggle's 404 page is <= 65KB)
+        size = os.path.getsize(img_path)
+        if size <= 65000:
+            fallback_name = os.path.basename(img_path).replace("kaggle_", "remote_debug_").replace("_live_chrome.png", "_screenshot.png")
+            fallback_path = os.path.join(os.path.dirname(img_path), fallback_name)
+            if os.path.exists(fallback_path) and os.path.getsize(fallback_path) > 70000:
+                img_path = fallback_path
+            else:
+                logger.warning(f"Discarding 404 goose image ({size} bytes): {img_path}")
+                return
         p_img = self.doc.add_paragraph()
         p_img.alignment = WD_ALIGN_PARAGRAPH.CENTER
         p_img.paragraph_format.space_before = Pt(8)
