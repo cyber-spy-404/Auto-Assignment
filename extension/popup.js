@@ -1,0 +1,208 @@
+/**
+ * Auto-Assignment Kaggle Bridge - Popup Controller
+ * Manages tab rendering, bridge health status, and live capture triggers.
+ */
+
+document.addEventListener('DOMContentLoaded', () => {
+  const statusPill = document.getElementById('statusPill');
+  const statusText = document.getElementById('statusText');
+  const pingLatency = document.getElementById('pingLatency');
+  const bridgePortInput = document.getElementById('bridgePortInput');
+  const savePortBtn = document.getElementById('savePortBtn');
+  const tabList = document.getElementById('tabList');
+  const tabCountBadge = document.getElementById('tabCountBadge');
+  const emptyTabsHint = document.getElementById('emptyTabsHint');
+  const captureActiveBtn = document.getElementById('captureActiveBtn');
+  const detectUserBtn = document.getElementById('detectUserBtn');
+  const refreshBtn = document.getElementById('refreshBtn');
+  const previewCard = document.getElementById('previewCard');
+  const previewImg = document.getElementById('previewImg');
+  const previewDimensions = document.getElementById('previewDimensions');
+  const previewTimestamp = document.getElementById('previewTimestamp');
+  const copyDataUrlBtn = document.getElementById('copyDataUrlBtn');
+
+  let currentTabs = [];
+  let selectedTabId = null;
+  let lastCapturedDataUrl = "";
+
+  // Load saved port
+  chrome.storage.local.get(['bridgePort'], (result) => {
+    if (result.bridgePort) {
+      bridgePortInput.value = result.bridgePort;
+      pingLatency.textContent = `PORT ${result.bridgePort}`;
+    }
+  });
+
+  // Query background status
+  function updateStatus() {
+    chrome.runtime.sendMessage({ action: "GET_STATUS" }, (response) => {
+      if (chrome.runtime.lastError || !response) {
+        statusPill.className = "status-pill";
+        statusText.textContent = "Offline";
+        return;
+      }
+
+      if (response.isConnected) {
+        statusPill.className = "status-pill connected";
+        statusText.textContent = "Connected";
+      } else {
+        statusPill.className = "status-pill";
+        statusText.textContent = "Listening";
+      }
+
+      currentTabs = response.tabs || [];
+      renderTabs(currentTabs);
+    });
+  }
+
+  // Render open Kaggle tabs
+  function renderTabs(tabs) {
+    tabCountBadge.textContent = `${tabs.length} TAB${tabs.length === 1 ? '' : 'S'}`;
+
+    if (tabs.length === 0) {
+      emptyTabsHint.style.display = "block";
+      tabList.innerHTML = "";
+      tabList.appendChild(emptyTabsHint);
+      return;
+    }
+
+    emptyTabsHint.style.display = "none";
+    tabList.innerHTML = "";
+
+    tabs.forEach((tab) => {
+      const item = document.createElement('div');
+      item.className = `tab-item ${tab.active ? 'active' : ''} ${selectedTabId === tab.id ? 'selected' : ''}`;
+      item.setAttribute('role', 'listitem');
+      item.setAttribute('tabindex', '0');
+
+      const header = document.createElement('div');
+      header.className = 'tab-header';
+
+      const title = document.createElement('span');
+      title.className = 'tab-title';
+      title.textContent = tab.title || "Kaggle Notebook / Session";
+      title.title = tab.title || "";
+
+      header.appendChild(title);
+
+      if (tab.active) {
+        const badge = document.createElement('span');
+        badge.className = 'tab-badge';
+        badge.textContent = "ACTIVE";
+        header.appendChild(badge);
+      }
+
+      const url = document.createElement('span');
+      url.className = 'tab-url';
+      url.textContent = tab.url || "https://www.kaggle.com";
+      url.title = tab.url || "";
+
+      item.appendChild(header);
+      item.appendChild(url);
+
+      item.addEventListener('click', () => {
+        selectedTabId = tab.id;
+        document.querySelectorAll('.tab-item').forEach(el => el.classList.remove('selected'));
+        item.classList.add('selected');
+        // Focus this tab in Chrome
+        chrome.windows.update(tab.windowId, { focused: true });
+        chrome.tabs.update(tab.id, { active: true });
+      });
+
+      tabList.appendChild(item);
+    });
+  }
+
+  // Handle Capture Tab Click
+  captureActiveBtn.addEventListener('click', () => {
+    captureActiveBtn.disabled = true;
+    captureActiveBtn.textContent = "Capturing...";
+
+    chrome.runtime.sendMessage({
+      action: "TRIGGER_CAPTURE",
+      tabId: selectedTabId
+    }, (res) => {
+      captureActiveBtn.disabled = false;
+      captureActiveBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg> Capture Tab`;
+
+      if (res && res.success && res.data && res.data.dataUrl) {
+        lastCapturedDataUrl = res.data.dataUrl;
+        previewImg.src = res.data.dataUrl;
+        previewCard.classList.add('visible');
+        previewTimestamp.textContent = new Date().toLocaleTimeString();
+
+        // Calculate image size
+        const img = new Image();
+        img.onload = () => {
+          previewDimensions.textContent = `${img.naturalWidth}x${img.naturalHeight}px`;
+        };
+        img.src = res.data.dataUrl;
+      } else {
+        alert("Capture failed: " + (res ? res.error : "Unknown error"));
+      }
+    });
+  });
+
+  // Handle Detect User Profile
+  detectUserBtn.addEventListener('click', () => {
+    detectUserBtn.disabled = true;
+    detectUserBtn.textContent = "Detecting...";
+
+    const targetTab = currentTabs.find(t => selectedTabId ? t.id === selectedTabId : t.active) || currentTabs[0];
+    if (!targetTab) {
+      alert("No open Kaggle tab found. Please open kaggle.com first.");
+      detectUserBtn.disabled = false;
+      detectUserBtn.textContent = "Detect User";
+      return;
+    }
+
+    chrome.tabs.sendMessage(targetTab.id, { action: "DETECT_PROFILE" }, (response) => {
+      detectUserBtn.disabled = false;
+      detectUserBtn.textContent = "Detect User";
+
+      if (chrome.runtime.lastError || !response) {
+        alert("Could not reach Kaggle page script. Make sure the tab is completely loaded.");
+        return;
+      }
+
+      if (response.isLoggedIn) {
+        alert(`Logged in Kaggle User Detected:\nUsername: ${response.username}\nDisplay Name: ${response.displayName}\nURL: ${response.currentUrl}`);
+      } else {
+        alert(`Kaggle page loaded, but no active logged-in user session found.\nURL: ${response.currentUrl}`);
+      }
+    });
+  });
+
+  // Handle Save Port
+  savePortBtn.addEventListener('click', () => {
+    const port = parseInt(bridgePortInput.value.trim(), 10);
+    if (isNaN(port) || port < 1024 || port > 65535) {
+      alert("Invalid port number. Enter a number between 1024 and 65535.");
+      return;
+    }
+
+    chrome.runtime.sendMessage({ action: "SET_PORT", port: port }, (res) => {
+      if (res && res.success) {
+        pingLatency.textContent = `PORT ${port}`;
+        updateStatus();
+      }
+    });
+  });
+
+  // Copy Data URL
+  copyDataUrlBtn.addEventListener('click', () => {
+    if (!lastCapturedDataUrl) return;
+    navigator.clipboard.writeText(lastCapturedDataUrl).then(() => {
+      copyDataUrlBtn.textContent = "Copied!";
+      setTimeout(() => { copyDataUrlBtn.textContent = "Copy Base64"; }, 1500);
+    });
+  });
+
+  // Refresh button
+  refreshBtn.addEventListener('click', updateStatus);
+
+  // Poll status every 1.5 seconds while popup is open
+  updateStatus();
+  const interval = setInterval(updateStatus, 1500);
+  window.addEventListener('unload', () => clearInterval(interval));
+});

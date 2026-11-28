@@ -228,6 +228,47 @@ The `data_loader.py` module automatically searches the local directory, download
 
 ---
 
+## 🧩 Chrome Extension Direct Bridge (Zero-Configuration Tab Capture)
+
+For maximum flexibility, the suite includes a native **Google Chrome Extension (Manifest V3)** that establishes a bidirectional bridge with the Python automation pipeline. This allows the automation to directly capture screenshots and metadata from **whichever browser window, tab, or Chrome profile currently has Kaggle open**, without requiring browser restarts or remote debugging flags.
+
+### 🌟 Key Extension Capabilities:
+1. **Direct Tab Discovery:** Queries `chrome.tabs.query({ url: "*://*.kaggle.com/*" })` across all windows and profiles to instantly find open Kaggle sessions.
+2. **Authentic Native Capture:** Calls `chrome.tabs.captureVisibleTab()` to capture pixel-perfect, retina-resolution screenshots directly from the user's active viewport.
+3. **DOM Profile Inspection:** Inspects authenticated Kaggle avatars, profile links, and notebook elements to dynamically resolve the logged-in user without hardcoding credentials.
+4. **Copy & Edit Automation:** Injects scripts to locate and click Kaggle's "Copy & Edit" button or construct direct fork URLs.
+5. **Zero External Dependencies:** The companion Python bridge server (`extension_bridge.py`) runs on standard Python libraries (`http.server`, `threading`, `json`) with CORS enabled.
+
+### 📦 How to Install & Load the Extension:
+1. Open Google Chrome and enter `chrome://extensions` in the address bar.
+2. Toggle on **Developer mode** in the top-right corner.
+3. Click **Load unpacked** in the top-left toolbar.
+4. Select the `automation/extension` directory (e.g. `D:\Intern\automation\extension`).
+5. The **Auto-Assignment Kaggle Bridge** extension icon will appear in your Chrome toolbar.
+
+### 🚀 Running Automation with the Extension:
+```bash
+# Run pipeline with Chrome Extension Bridge enabled:
+python run_automation.py --use-extension
+
+# Or use custom bridge port (default: 8765):
+python run_automation.py --use-extension --bridge-port 8765
+
+# Or run the bridge server standalone for interactive testing:
+python extension_bridge.py --port 8765
+```
+
+### 🖥️ Extension Popup Interface:
+- **Live Status Pill:** Real-time pulse indicator showing connection health (`Connected` / `Listening`).
+- **Open Tabs List:** Displays all active Kaggle tabs with one-click window focusing.
+- **Capture Tab Button:** Instantly grabs a visible tab screenshot with live dimension and base64 preview.
+- **Detect User Button:** Inspects the current tab DOM and displays the logged-in Kaggle username.
+- **Design Engineering Standards:** Adheres to strict 4pt/8pt spatial rhythm, concentric radii, tabular numerals (`font-variant-numeric: tabular-nums`), and WCAG 2.2 AA dark/light mode contrast.
+
+---
+
+---
+
 ## 📄 Output Artifacts
 
 Upon running `python run_automation.py`, the following artifacts are generated:

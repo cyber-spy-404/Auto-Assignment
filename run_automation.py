@@ -26,6 +26,7 @@ from report_builder import ReportBuilder
 from chrome_screenshotter import ChromeScreenshotter
 from chrome_profile_manager import ChromeProfileManager
 from remote_debugging_manager import RemoteDebuggingManager, KaggleNotebookAutomator
+from extension_bridge import ExtensionBridge
 
 logging.basicConfig(
     level=logging.INFO,
@@ -122,6 +123,18 @@ def parse_arguments() -> argparse.Namespace:
         help="Use Google Chrome to visit and capture live screenshots of user's public Kaggle notebooks",
     )
     parser.add_argument(
+        "--use-extension",
+        "--bridge",
+        action="store_true",
+        help="Use Chrome Extension Bridge (http://127.0.0.1:8765) for direct communication and live tab capture",
+    )
+    parser.add_argument(
+        "--bridge-port",
+        type=int,
+        default=8765,
+        help="TCP port for Chrome Extension Bridge HTTP server (default: 8765)",
+    )
+    parser.add_argument(
         "--skip-report",
         action="store_true",
         help="Skip compilation of the Word report (run analysis and generate figures only)",
@@ -141,24 +154,57 @@ def render_all_chrome_screenshots(
     use_remote_debugging: bool = False,
     remote_port: int = 9222,
     author: str = "Active User",
+    bridge: Optional[ExtensionBridge] = None,
+    use_bridge: bool = False,
 ) -> Dict[str, str]:
-    """Uses Google Chrome (with optional Remote Debugging) to render and capture authentic browser screenshots."""
-    logger.info("Initializing Chrome WebDriver for high-DPI cell and output screenshots...")
+    """Uses Google Chrome (via Extension Bridge, Remote Debugging, or Selenium) to render authentic browser screenshots."""
+    logger.info("Initializing Chrome capture engine for high-DPI cell and output screenshots...")
     chrome_shots = {}
 
     ref_links = ChromeProfileManager.get_reference_notebook_links()
 
-    # If Remote Debugging requested for live notebook capture - ALWAYS navigate reference notebooks
-    if capture_live_kaggle or use_remote_debugging:
+    # Priority 1: Direct Chrome Extension Bridge (Zero-restart authentic live browser capture)
+    if (capture_live_kaggle or use_bridge) and bridge and bridge.is_connected():
+        print("      -> [CHROME EXTENSION BRIDGE] Capturing live Kaggle tabs directly via Chrome Extension...")
+        try:
+            tabs = bridge.list_kaggle_tabs()
+            logger.info(f"Extension Bridge has {len(tabs)} open Kaggle tabs available.")
+            for key, ref_url in ref_links.items():
+                target_file = os.path.join(screenshot_dir, f"kaggle_{key}_live_chrome.png")
+                # Try to capture from open matching tab, or request tab navigation
+                try:
+                    bridge.capture_tab(output_path=target_file, url_match=key, wait_ms=400, timeout=12.0)
+                    if os.path.exists(target_file) and os.path.getsize(target_file) > 1000:
+                        chrome_shots[f"kaggle_{key}"] = target_file
+                        logger.info(f"[Extension Bridge] Successfully captured {key} -> {target_file}")
+                except Exception as ex_cap:
+                    logger.debug(f"[Extension Bridge] Direct tab match capture note: {ex_cap}")
+
+            if kaggle_links:
+                for key, user_url in kaggle_links.items():
+                    shot_key = f"kaggle_{key}_user"
+                    target_file = os.path.join(screenshot_dir, f"{shot_key}_live_chrome.png")
+                    try:
+                        bridge.capture_tab(output_path=target_file, url_match=key, wait_ms=400, timeout=10.0)
+                        if os.path.exists(target_file) and os.path.getsize(target_file) > 1000:
+                            chrome_shots[shot_key] = target_file
+                    except Exception:
+                        pass
+        except Exception as e:
+            logger.warning(f"Chrome Extension Bridge capture notice: {e}")
+
+    # Priority 2: Remote Debugging (CDP) for live notebook capture if not already captured
+    if (capture_live_kaggle or use_remote_debugging) and len([k for k in ref_links if f"kaggle_{k}" not in chrome_shots]) > 0:
         print("      -> Connecting to Chrome Remote Debugging to capture Reference Kaggle Notebooks...")
         try:
             with RemoteDebuggingManager(port=remote_port, user_data_dir=user_data_dir, profile_folder=profile_folder, headless=True) as rd:
                 for key, ref_url in ref_links.items():
-                    target_file = os.path.join(screenshot_dir, f"kaggle_{key}_live_chrome.png")
-                    logger.info(f"[Remote Debugging] Navigating to reference notebook: {ref_url}")
-                    rd.take_screenshot(url=ref_url, output_path=target_file, wait_seconds=5)
-                    if os.path.exists(target_file) and os.path.getsize(target_file) > 1000:
-                        chrome_shots[f"kaggle_{key}"] = target_file
+                    if f"kaggle_{key}" not in chrome_shots:
+                        target_file = os.path.join(screenshot_dir, f"kaggle_{key}_live_chrome.png")
+                        logger.info(f"[Remote Debugging] Navigating to reference notebook: {ref_url}")
+                        rd.take_screenshot(url=ref_url, output_path=target_file, wait_seconds=5)
+                        if os.path.exists(target_file) and os.path.getsize(target_file) > 1000:
+                            chrome_shots[f"kaggle_{key}"] = target_file
         except Exception as e:
             logger.warning(f"Remote debugging reference live capture notice: {e}")
 
@@ -442,13 +488,42 @@ def main():
         print(f"      - (Note: {len(profiles)} Chrome profiles available. Use --list-profiles or --profile to select)")
 
     # -----------------------------------------------------------------------
+    # Step 0.4: Chrome Extension Bridge Initialization (Optional/Direct)
+    # -----------------------------------------------------------------------
+    bridge: Optional[ExtensionBridge] = None
+    is_bridge_connected = False
+    if args.use_extension:
+        try:
+            bridge = ExtensionBridge(port=args.bridge_port)
+            bridge.start()
+            is_bridge_connected = bridge.wait_for_connection(timeout_sec=2.0)
+            if is_bridge_connected:
+                ext_tabs = bridge.list_kaggle_tabs()
+                print(f"      ✓ Chrome Extension Bridge connected on port {args.bridge_port}")
+                print(f"      ✓ Detected {len(ext_tabs)} open Kaggle tabs directly in Chrome browser")
+            else:
+                print(f"      - Chrome Extension Bridge listening on http://127.0.0.1:{args.bridge_port}")
+                print(f"        (Load unpacked extension in chrome://extensions from 'automation/extension')")
+        except Exception as e:
+            logger.warning(f"Could not initialize Chrome Extension Bridge: {e}")
+
+    # -----------------------------------------------------------------------
     # Step 0.5: Detect User & Dynamic Notebook Links
     # -----------------------------------------------------------------------
     detected_user = None
     if args.kaggle_user:
         detected_user = args.kaggle_user.strip()
         print(f"      - Kaggle Account:  @{detected_user} (explicitly specified via --kaggle-user)")
-    else:
+    elif is_bridge_connected and bridge:
+        try:
+            u_info = bridge.detect_kaggle_user(timeout=5.0)
+            if u_info and u_info.get("username"):
+                detected_user = u_info["username"]
+                print(f"      - Kaggle Account:  @{detected_user} (AUTO-DETECTED via Chrome Extension)")
+        except Exception:
+            pass
+
+    if not detected_user:
         try:
             with ChromeScreenshotter(
                 output_dir=os.path.join(args.output_dir, "temp_detect"),
@@ -569,9 +644,14 @@ def main():
         use_remote_debugging=args.remote_debug,
         remote_port=args.remote_port,
         author=current_author,
+        bridge=bridge,
+        use_bridge=is_bridge_connected,
     )
     chrome_shots.update(extra_shots)
     print(f"      ✓ Captured {len(chrome_shots)} authentic Chrome screenshots")
+
+    if bridge:
+        bridge.stop()
 
     if args.skip_report:
         print("      ✓ Skipping Word report compilation as requested (--skip-report).")

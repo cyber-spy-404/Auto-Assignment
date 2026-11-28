@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Auto-Assignment Kaggle Bridge</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <!-- Header & Status Pill -->
+  <header class="app-header">
+    <div class="brand-wrapper">
+      <div class="brand-icon" aria-hidden="true">K</div>
+      <div class="brand-info">
+        <h1>Auto-Assignment</h1>
+        <p>Chrome Kaggle Bridge</p>
+      </div>
+    </div>
+    <div id="statusPill" class="status-pill" role="status" aria-live="polite">
+      <span class="status-dot"></span>
+      <span id="statusText">Connecting...</span>
+    </div>
+  </header>
+
+  <!-- Python Bridge Config -->
+  <section class="card" aria-labelledby="bridgeConfigTitle">
+    <div class="card-title" id="bridgeConfigTitle">
+      <span>Bridge Connection</span>
+      <span id="pingLatency" class="metric-pill">PORT 8765</span>
+    </div>
+    <div class="config-row">
+      <label for="bridgePortInput">Port:</label>
+      <input type="number" id="bridgePortInput" class="config-input" value="8765" min="1024" max="65535" aria-label="Bridge Port">
+      <button id="savePortBtn" class="btn btn-secondary" style="min-height: 32px; padding: 0 10px;" aria-label="Save Port">Set</button>
+    </div>
+  </section>
+
+  <!-- Discovered Kaggle Tabs -->
+  <section class="card" aria-labelledby="kaggleTabsTitle">
+    <div class="card-title" id="kaggleTabsTitle">
+      <span>Open Kaggle Tabs</span>
+      <span id="tabCountBadge" class="metric-pill">0 TABS</span>
+    </div>
+    <div id="tabList" class="tab-list" role="list" aria-label="Open Kaggle Tabs">
+      <div class="empty-tab-hint" id="emptyTabsHint">
+        No active Kaggle tab found in this window.<br>Open kaggle.com in any tab.
+      </div>
+    </div>
+  </section>
+
+  <!-- Interactive Controls -->
+  <div class="button-grid">
+    <button id="captureActiveBtn" class="btn btn-primary" aria-label="Capture Visible Tab">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+      Capture Tab
+    </button>
+    <button id="detectUserBtn" class="btn btn-secondary" aria-label="Detect Kaggle Profile">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+      Detect User
+    </button>
+    <button id="refreshBtn" class="btn btn-secondary btn-full" aria-label="Refresh Tabs & Bridge Status">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+      Refresh Tabs & Status
+    </button>
+  </div>
+
+  <!-- Capture Preview Card -->
+  <section id="previewCard" class="card preview-container" aria-label="Screenshot Preview">
+    <div class="card-title">
+      <span>Capture Preview</span>
+      <span id="previewDimensions" class="metric-pill">READY</span>
+    </div>
+    <img id="previewImg" class="preview-img" alt="Captured Tab Screenshot" src="">
+    <div class="preview-meta">
+      <span id="previewTimestamp">Just now</span>
+      <button id="copyDataUrlBtn" class="btn btn-secondary" style="min-height: 24px; padding: 0 8px; font-size: 11px;">Copy Base64</button>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="app-footer">
+    Auto-Assignment Bridge v1.0.0 &bull; Local API Active
+  </footer>
+
+  <script src="popup.js"></script>
+</body>
+</html>

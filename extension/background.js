@@ -1,0 +1,342 @@
+/**
+ * Auto-Assignment Kaggle Bridge - Background Service Worker (Manifest V3)
+ * Handles communication between local Python automation pipeline and Chrome browser.
+ */
+
+let bridgeHost = 'http://127.0.0.1:8765';
+let isConnected = false;
+let pollTimer = null;
+let heartbeatTimer = null;
+let lastHeartbeatTime = 0;
+let cachedTabs = [];
+
+// Initialize configuration from local storage
+chrome.storage.local.get(['bridgePort'], (result) => {
+  if (result.bridgePort) {
+    bridgeHost = `http://127.0.0.1:${result.bridgePort}`;
+  }
+  startBridgeLoops();
+});
+
+function startBridgeLoops() {
+  if (pollTimer) clearInterval(pollTimer);
+  if (heartbeatTimer) clearInterval(heartbeatTimer);
+
+  // Poll for commands from Python automation every 800ms
+  pollTimer = setInterval(pollCommand, 800);
+
+  // Send heartbeat and tab updates to Python every 3000ms
+  heartbeatTimer = setInterval(sendHeartbeat, 3000);
+  
+  // Initial calls
+  sendHeartbeat();
+  pollCommand();
+}
+
+/**
+ * Find all Kaggle tabs currently open in any window
+ */
+async function getKaggleTabs() {
+  try {
+    const tabs = await chrome.tabs.query({ url: "*://*.kaggle.com/*" });
+    cachedTabs = tabs.map(t => ({
+      id: t.id,
+      windowId: t.windowId,
+      url: t.url,
+      title: t.title,
+      active: t.active
+    }));
+    return cachedTabs;
+  } catch (err) {
+    console.warn("[Bridge] Error querying tabs:", err);
+    return [];
+  }
+}
+
+/**
+ * Send heartbeat to Python automation server
+ */
+async function sendHeartbeat() {
+  try {
+    const tabs = await getKaggleTabs();
+    const payload = {
+      timestamp: Date.now(),
+      extensionVersion: "1.0.0",
+      tabsCount: tabs.length,
+      tabs: tabs
+    };
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 2000);
+
+    const res = await fetch(`${bridgeHost}/heartbeat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: controller.signal
+    });
+    clearTimeout(timeoutId);
+
+    if (res.ok) {
+      isConnected = true;
+      lastHeartbeatTime = Date.now();
+    } else {
+      isConnected = false;
+    }
+  } catch (err) {
+    isConnected = false;
+  }
+}
+
+/**
+ * Poll for commands dispatched by Python automation
+ */
+async function pollCommand() {
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 1500);
+
+    const res = await fetch(`${bridgeHost}/poll`, {
+      method: "GET",
+      signal: controller.signal
+    });
+    clearTimeout(timeoutId);
+
+    if (!res.ok) return;
+
+    const data = await res.json();
+    if (data && data.command && data.command !== "IDLE") {
+      console.log("[Bridge] Received command:", data);
+      await executeCommand(data);
+    }
+  } catch (err) {
+    // Expected when Python bridge is not running
+  }
+}
+
+/**
+ * Execute command requested by Python automation
+ */
+async function executeCommand(task) {
+  const { id, command, params = {} } = task;
+  let result = null;
+  let errorMsg = null;
+
+  try {
+    switch (command) {
+      case "LIST_TABS": {
+        const tabs = await getKaggleTabs();
+        result = { tabs };
+        break;
+      }
+
+      case "CAPTURE_TAB": {
+        result = await handleCaptureTab(params);
+        break;
+      }
+
+      case "NAVIGATE_TAB": {
+        result = await handleNavigateTab(params);
+        break;
+      }
+
+      case "DETECT_USER": {
+        result = await handleDetectUser(params);
+        break;
+      }
+
+      case "FORK_NOTEBOOK": {
+        result = await handleForkNotebook(params);
+        break;
+      }
+
+      default:
+        throw new Error(`Unknown command: ${command}`);
+    }
+  } catch (err) {
+    console.error(`[Bridge] Error executing ${command}:`, err);
+    errorMsg = err.message || String(err);
+  }
+
+  // Send response back to Python server
+  try {
+    await fetch(`${bridgeHost}/response`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: id,
+        command: command,
+        status: errorMsg ? "error" : "success",
+        error: errorMsg,
+        data: result,
+        timestamp: Date.now()
+      })
+    });
+  } catch (err) {
+    console.error("[Bridge] Failed to post response to Python:", err);
+  }
+}
+
+/**
+ * Switch to and capture a Kaggle tab in full resolution
+ */
+async function handleCaptureTab(params) {
+  const tabs = await getKaggleTabs();
+  let targetTab = null;
+
+  if (params.tabId) {
+    targetTab = tabs.find(t => t.id === params.tabId);
+  } else if (params.urlMatch) {
+    targetTab = tabs.find(t => t.url && t.url.toLowerCase().includes(params.urlMatch.toLowerCase()));
+  }
+
+  // Fallback to active tab, or first available Kaggle tab
+  if (!targetTab) {
+    targetTab = tabs.find(t => t.active) || tabs[0];
+  }
+
+  if (!targetTab) {
+    // If no Kaggle tab exists, check currently active tab in browser
+    const [currentTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (currentTab) {
+      targetTab = currentTab;
+    } else {
+      throw new Error("No active or Kaggle tab found to capture.");
+    }
+  }
+
+  // Focus target window and activate target tab
+  if (params.activate !== false) {
+    await chrome.windows.update(targetTab.windowId, { focused: true });
+    await chrome.tabs.update(targetTab.id, { active: true });
+    // Allow window and DOM rendering to stabilize
+    await new Promise(r => setTimeout(r, params.waitMs || 350));
+  }
+
+  // Capture visible tab screenshot
+  const dataUrl = await chrome.tabs.captureVisibleTab(targetTab.windowId, {
+    format: params.format || "png"
+  });
+
+  return {
+    tabId: targetTab.id,
+    url: targetTab.url,
+    title: targetTab.title,
+    dataUrl: dataUrl,
+    width: params.width || null,
+    height: params.height || null
+  };
+}
+
+/**
+ * Navigate tab to target URL and wait for load
+ */
+async function handleNavigateTab(params) {
+  const { url, tabId, waitSec = 5 } = params;
+  if (!url) throw new Error("Missing URL for NAVIGATE_TAB");
+
+  let targetTabId = tabId;
+  if (!targetTabId) {
+    const tabs = await getKaggleTabs();
+    if (tabs.length > 0) {
+      targetTabId = tabs[0].id;
+    } else {
+      const newTab = await chrome.tabs.create({ url: url, active: true });
+      targetTabId = newTab.id;
+    }
+  }
+
+  await chrome.tabs.update(targetTabId, { url: url, active: true });
+
+  // Wait for tab load complete
+  await new Promise((resolve) => {
+    const timeout = setTimeout(() => {
+      chrome.tabs.onUpdated.removeListener(listener);
+      resolve();
+    }, (waitSec + 5) * 1000);
+
+    function listener(id, changeInfo) {
+      if (id === targetTabId && changeInfo.status === "complete") {
+        clearTimeout(timeout);
+        chrome.tabs.onUpdated.removeListener(listener);
+        setTimeout(resolve, waitSec * 1000); // extra wait for dynamic JS render
+      }
+    }
+    chrome.tabs.onUpdated.addListener(listener);
+  });
+
+  const updatedTab = await chrome.tabs.get(targetTabId);
+  return {
+    tabId: updatedTab.id,
+    url: updatedTab.url,
+    title: updatedTab.title
+  };
+}
+
+/**
+ * Detect logged-in Kaggle profile in the active or specified tab
+ */
+async function handleDetectUser(params) {
+  const tabs = await getKaggleTabs();
+  const targetTab = (params.tabId ? tabs.find(t => t.id === params.tabId) : (tabs.find(t => t.active) || tabs[0]));
+
+  if (!targetTab) {
+    return { isLoggedIn: false, error: "No Kaggle tab open" };
+  }
+
+  try {
+    const response = await chrome.tabs.sendMessage(targetTab.id, { action: "DETECT_PROFILE" });
+    return response || { isLoggedIn: false };
+  } catch (err) {
+    return { isLoggedIn: false, error: err.message };
+  }
+}
+
+/**
+ * Trigger Kaggle "Copy & Edit" action
+ */
+async function handleForkNotebook(params) {
+  const tabs = await getKaggleTabs();
+  const targetTab = (params.tabId ? tabs.find(t => t.id === params.tabId) : (tabs.find(t => t.active) || tabs[0]));
+
+  if (!targetTab) {
+    throw new Error("No Kaggle tab available for fork action.");
+  }
+
+  const response = await chrome.tabs.sendMessage(targetTab.id, { action: "CLICK_COPY_EDIT" });
+  return response || { success: false };
+}
+
+// Runtime messaging for popup UI
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.action === "GET_STATUS") {
+    getKaggleTabs().then(tabs => {
+      sendResponse({
+        isConnected: isConnected,
+        bridgeHost: bridgeHost,
+        lastHeartbeat: lastHeartbeatTime,
+        tabs: tabs
+      });
+    });
+    return true; // asynchronous sendResponse
+  }
+
+  if (message.action === "SET_PORT") {
+    const port = message.port || 8765;
+    bridgeHost = `http://127.0.0.1:${port}`;
+    chrome.storage.local.set({ bridgePort: port }, () => {
+      startBridgeLoops();
+      sendResponse({ success: true, bridgeHost: bridgeHost });
+    });
+    return true;
+  }
+
+  if (message.action === "TRIGGER_CAPTURE") {
+    handleCaptureTab({ tabId: message.tabId, activate: true }).then(result => {
+      sendResponse({ success: true, data: result });
+    }).catch(err => {
+      sendResponse({ success: false, error: err.message });
+    });
+    return true;
+  }
+});

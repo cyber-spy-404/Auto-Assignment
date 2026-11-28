@@ -40,7 +40,7 @@ venv.bak/
 Thumbs.db
 
 # Temporary test artifacts
-test_*.py
+test_temp_*.py
 test_*.png
 temp_*.html
 ~$*.docx
