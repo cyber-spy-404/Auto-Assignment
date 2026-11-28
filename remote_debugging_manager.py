@@ -315,41 +315,41 @@ class KaggleNotebookAutomator:
 
                 time.sleep(7)
 
-                    # Check if /edit session loaded
-                    current_url = driver.current_url
-                    if "/edit" in current_url or "scratchpad" in current_url:
-                        logger.info(f"Entered editor session: {current_url}")
-                        # Rename notebook title in editor
-                        try:
-                            title_inputs = driver.find_elements(
-                                By.XPATH,
-                                "//input[starts-with(@aria-label, 'Title:') or contains(@aria-label, 'Title') or @placeholder='Title'] | "
-                                "//input[@type='text' and not(@placeholder='Search')]",
-                            )
-                            if title_inputs:
-                                try:
-                                    title_inputs[0].clear()
-                                    title_inputs[0].send_keys(spec["title"])
-                                except Exception:
-                                    driver.execute_script(
-                                        "arguments[0].value = arguments[1]; "
-                                        "arguments[0].dispatchEvent(new Event('input', {bubbles:true})); "
-                                        "arguments[0].dispatchEvent(new Event('change', {bubbles:true}));",
-                                        title_inputs[0],
-                                        spec["title"],
-                                    )
-                                logger.info(f"Renamed notebook title in editor to: '{spec['title']}'")
-                                time.sleep(2)
-                        except Exception as e:
-                            logger.info(f"Title rename notice: {e}")
+                # Check if /edit session loaded
+                current_url = driver.current_url
+                if "/edit" in current_url or "scratchpad" in current_url:
+                    logger.info(f"Entered editor session: {current_url}")
+                    # Rename notebook title in editor
+                    try:
+                        title_inputs = driver.find_elements(
+                            By.XPATH,
+                            "//input[starts-with(@aria-label, 'Title:') or contains(@aria-label, 'Title') or @placeholder='Title'] | "
+                            "//input[@type='text' and not(@placeholder='Search')]",
+                        )
+                        if title_inputs:
+                            try:
+                                title_inputs[0].clear()
+                                title_inputs[0].send_keys(spec["title"])
+                            except Exception:
+                                driver.execute_script(
+                                    "arguments[0].value = arguments[1]; "
+                                    "arguments[0].dispatchEvent(new Event('input', {bubbles:true})); "
+                                    "arguments[0].dispatchEvent(new Event('change', {bubbles:true}));",
+                                    title_inputs[0],
+                                    spec["title"],
+                                )
+                            logger.info(f"Renamed notebook title in editor to: '{spec['title']}'")
+                            time.sleep(2)
+                    except Exception as e:
+                        logger.info(f"Title rename notice: {e}")
 
-                        # Capture screenshot of the active Copy & Edit session
-                        driver.save_screenshot(edit_shot_file)
-                        print(f"      ✓ 'Copy & Edit' session active and captured: {os.path.getsize(edit_shot_file):,} bytes")
-                        results[key]["edit_screenshot"] = edit_shot_file
-                        results[key]["edit_url"] = current_url
-                    else:
-                        print(f"      ✓ 'Copy & Edit' initiated ({current_url})")
+                    # Capture screenshot of the active Copy & Edit session
+                    driver.save_screenshot(edit_shot_file)
+                    print(f"      ✓ 'Copy & Edit' session active and captured: {os.path.getsize(edit_shot_file):,} bytes")
+                    results[key]["edit_screenshot"] = edit_shot_file
+                    results[key]["edit_url"] = current_url
+                else:
+                    print(f"      ✓ 'Copy & Edit' initiated ({current_url})")
             except Exception as e:
                 logger.info(f"Copy & Edit step notice: {e}")
 
