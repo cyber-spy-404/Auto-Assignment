@@ -9,13 +9,26 @@ let pollTimer = null;
 let heartbeatTimer = null;
 let lastHeartbeatTime = 0;
 let cachedTabs = [];
+let cachedUser = null;
 
-// Initialize configuration from local storage
-chrome.storage.local.get(['bridgePort'], (result) => {
+// Initialize configuration and cached user from local storage
+chrome.storage.local.get(['bridgePort', 'detectedUser'], (result) => {
   if (result.bridgePort) {
     bridgeHost = `http://127.0.0.1:${result.bridgePort}`;
   }
+  if (result.detectedUser && result.detectedUser.username && result.detectedUser.username !== 'active_kaggle_user') {
+    cachedUser = result.detectedUser;
+  }
   startBridgeLoops();
+});
+
+// Create periodic alarm to prevent Service Worker termination during test runs
+chrome.alarms.create('bridgeKeepAlive', { periodInMinutes: 0.5 });
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === 'bridgeKeepAlive') {
+    sendHeartbeat();
+    pollCommand();
+  }
 });
 
 function startBridgeLoops() {
@@ -282,57 +295,87 @@ async function handleNavigateTab(params) {
 }
 
 /**
- * Detect logged-in Kaggle profile in the active or specified tab
+ * Detect logged-in Kaggle profile in the active or specified tab, or across all open Kaggle tabs
  */
 async function handleDetectUser(params) {
-  const tabs = await getKaggleTabs();
-  const targetTab = (params.tabId ? tabs.find(t => t.id === params.tabId) : (tabs.find(t => t.active) || tabs[0]));
+  // 1. If we already have a cached authenticated user, check validity
+  if (cachedUser && cachedUser.username && cachedUser.username !== "active_kaggle_user") {
+    return cachedUser;
+  }
 
-  if (!targetTab) {
+  const tabs = await getKaggleTabs();
+  if (tabs.length === 0) {
     return { isLoggedIn: false, error: "No Kaggle tab open" };
   }
 
-  try {
-    let response = null;
+  const SYSTEM_SLUGS = [
+    'code', 'kernels', 'competitions', 'datasets', 'learn', 'discussions',
+    'models', 'benchmarks', 'community', 'rankings', 'account', 'signin',
+    'login', 'register', 'terms', 'privacy', 'docs', 'search', 'work', 'me', 'new', 'active_kaggle_user', 'saptarsi'
+  ];
+
+  // Prioritize tabs: profile pages first, then active tab, then any Kaggle tab
+  const sortedTabs = [...tabs].sort((a, b) => {
+    const aProf = a.url && a.url.match(/kaggle\.com\/([a-zA-Z0-9_-]+)(?:[?#]|$)/) && !a.url.includes('/code/');
+    const bProf = b.url && b.url.match(/kaggle\.com\/([a-zA-Z0-9_-]+)(?:[?#]|$)/) && !b.url.includes('/code/');
+    if (aProf && !bProf) return -1;
+    if (!aProf && bProf) return 1;
+    if (a.active && !b.active) return -1;
+    if (!a.active && b.active) return 1;
+    return 0;
+  });
+
+  // Query each tab
+  for (const tab of sortedTabs) {
     try {
-      response = await chrome.tabs.sendMessage(targetTab.id, { action: "DETECT_PROFILE" });
-    } catch (msgErr) {
-      // Tab might have been opened prior to extension load; dynamically inject content script
+      let response = null;
       try {
-        await chrome.scripting.executeScript({
-          target: { tabId: targetTab.id },
-          files: ["content.js"]
-        });
-        response = await chrome.tabs.sendMessage(targetTab.id, { action: "DETECT_PROFILE" });
-      } catch (injErr) {
-        // Fallback: parse clean username directly from tab URL
-        let uMatch = targetTab.url.match(/kaggle\.com\/code\/([a-zA-Z0-9_-]+)/);
-        if (!uMatch) {
-          uMatch = targetTab.url.match(/kaggle\.com\/([a-zA-Z0-9_-]+)/);
-        }
-        if (uMatch) {
-          const user = uMatch[1].trim();
-          const systemSlugs = ['code', 'kernels', 'competitions', 'datasets', 'learn', 'discussions', 'models', 'benchmarks', 'community', 'rankings', 'account', 'signin', 'login', 'register', 'terms', 'privacy', 'docs', 'search', 'work', 'me', 'new', 'active_kaggle_user', 'saptarsi'];
-          if (user && !systemSlugs.includes(user.toLowerCase())) {
-            let disp = (targetTab.title || "").replace(/\| Kaggle/i, "").replace(/- Kaggle/i, "").trim();
-            if (!disp || disp.toLowerCase().includes('notebook') || disp.toLowerCase().includes('editor') || disp.toLowerCase().includes('assignment') || disp.toLowerCase().includes('kaggle')) {
-              disp = user;
-            }
-            return {
-              isLoggedIn: true,
-              username: user,
-              displayName: disp,
-              currentUrl: targetTab.url
-            };
-          }
-        }
-        return { isLoggedIn: false, error: injErr.message };
+        response = await chrome.tabs.sendMessage(tab.id, { action: "DETECT_PROFILE" });
+      } catch (msgErr) {
+        try {
+          await chrome.scripting.executeScript({
+            target: { tabId: tab.id },
+            files: ["content.js"]
+          });
+          response = await chrome.tabs.sendMessage(tab.id, { action: "DETECT_PROFILE" });
+        } catch (_) {}
       }
-    }
-    return response || { isLoggedIn: false };
-  } catch (err) {
-    return { isLoggedIn: false, error: err.message };
+
+      if (response && response.isLoggedIn && response.username && response.username !== "active_kaggle_user") {
+        cachedUser = response;
+        chrome.storage.local.set({ detectedUser: response });
+        console.log("[Bridge] Successfully detected authenticated Kaggle user:", response.username);
+        return response;
+      }
+    } catch (_) {}
   }
+
+  // Fallback: Check if any open tab is an authentic user profile page (single-segment path, never /code/)
+  for (const tab of sortedTabs) {
+    if (!tab.url) continue;
+    try {
+      const u = new URL(tab.url);
+      const segments = u.pathname.split('/').filter(Boolean);
+      if (segments.length === 1 && !SYSTEM_SLUGS.includes(segments[0].toLowerCase())) {
+        const username = segments[0];
+        let disp = (tab.title || "").replace(/\| Kaggle/i, "").replace(/- Kaggle/i, "").trim();
+        if (!disp || disp.toLowerCase().includes('notebook') || disp.toLowerCase().includes('editor') || disp.toLowerCase().includes('kaggle')) {
+          disp = username;
+        }
+        const userObj = {
+          isLoggedIn: true,
+          username: username,
+          displayName: disp,
+          currentUrl: tab.url
+        };
+        cachedUser = userObj;
+        chrome.storage.local.set({ detectedUser: userObj });
+        return userObj;
+      }
+    } catch (_) {}
+  }
+
+  return { isLoggedIn: false, error: "No authenticated Kaggle session found in open tabs" };
 }
 
 /**
@@ -358,10 +401,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         isConnected: isConnected,
         bridgeHost: bridgeHost,
         lastHeartbeat: lastHeartbeatTime,
-        tabs: tabs
+        tabs: tabs,
+        cachedUser: cachedUser
       });
     });
     return true; // asynchronous sendResponse
+  }
+
+  if (message.action === "USER_DETECTED" && message.user) {
+    cachedUser = message.user;
+    chrome.storage.local.set({ detectedUser: message.user }, () => {
+      sendHeartbeat();
+    });
+    sendResponse({ success: true, user: cachedUser });
+    return true;
   }
 
   if (message.action === "SET_PORT") {

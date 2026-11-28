@@ -37,7 +37,7 @@ CALLOUT_BORDER_HEX = "2563EB"
 class ReportBuilder:
     """Assembles a publication-grade academic Word (.docx) document."""
 
-    def __init__(self, author_name: str = "Md Aswif Reza Sarkar",
+    def __init__(self, author_name: str = "Machine Learning Intern",
                  institution: str = "Centre for Intelligent Systems (CIS)"):
         self.author_name = author_name
         self.institution = institution

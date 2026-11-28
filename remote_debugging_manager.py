@@ -245,7 +245,7 @@ class KaggleNotebookAutomator:
 
     def __init__(self, rd_manager: RemoteDebuggingManager, username: Optional[str] = None):
         self.rd = rd_manager
-        self.username = username or "mdaswifrezasarkar"
+        self.username = username or "kaggle_user"
 
     def auto_fork_and_rename_all(self, output_dir: str) -> Dict[str, Dict[str, str]]:
         """Processes all assignments: always navigates reference notebooks, captures screenshots & maps links."""

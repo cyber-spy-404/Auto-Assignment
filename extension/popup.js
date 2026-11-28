@@ -20,16 +20,30 @@ document.addEventListener('DOMContentLoaded', () => {
   const previewDimensions = document.getElementById('previewDimensions');
   const previewTimestamp = document.getElementById('previewTimestamp');
   const copyDataUrlBtn = document.getElementById('copyDataUrlBtn');
+  const userCard = document.getElementById('userCard');
+  const detectedUserName = document.getElementById('detectedUserName');
+  const detectedDisplayName = document.getElementById('detectedDisplayName');
 
   let currentTabs = [];
   let selectedTabId = null;
   let lastCapturedDataUrl = "";
 
-  // Load saved port
-  chrome.storage.local.get(['bridgePort'], (result) => {
+  function renderUserInfo(user) {
+    if (user && user.username && user.username !== 'active_kaggle_user') {
+      if (userCard) userCard.style.display = "block";
+      if (detectedUserName) detectedUserName.textContent = `@${user.username}`;
+      if (detectedDisplayName) detectedDisplayName.textContent = user.displayName || user.username;
+    }
+  }
+
+  // Load saved port and cached user
+  chrome.storage.local.get(['bridgePort', 'detectedUser'], (result) => {
     if (result.bridgePort) {
       bridgePortInput.value = result.bridgePort;
       pingLatency.textContent = `PORT ${result.bridgePort}`;
+    }
+    if (result.detectedUser) {
+      renderUserInfo(result.detectedUser);
     }
   });
 
@@ -48,6 +62,10 @@ document.addEventListener('DOMContentLoaded', () => {
       } else {
         statusPill.className = "status-pill";
         statusText.textContent = "Listening";
+      }
+
+      if (response.cachedUser) {
+        renderUserInfo(response.cachedUser);
       }
 
       currentTabs = response.tabs || [];
@@ -161,12 +179,34 @@ document.addEventListener('DOMContentLoaded', () => {
       detectUserBtn.textContent = "Detect User";
 
       if (chrome.runtime.lastError || !response) {
-        alert("Could not reach Kaggle page script. Make sure the tab is completely loaded.");
+        // Fallback: try asking background worker to detect across all tabs
+        chrome.runtime.sendMessage({ action: "GET_STATUS" }, (statusResp) => {
+          if (statusResp && statusResp.cachedUser) {
+            renderUserInfo(statusResp.cachedUser);
+            alert(`Logged in Kaggle User:\nUsername: ${statusResp.cachedUser.username}\nDisplay Name: ${statusResp.cachedUser.displayName}`);
+          } else {
+            alert("Could not reach Kaggle page script. Make sure the tab is completely loaded.");
+          }
+        });
         return;
       }
 
-      if (response.isLoggedIn) {
-        alert(`Logged in Kaggle User Detected:\nUsername: ${response.username}\nDisplay Name: ${response.displayName}\nURL: ${response.currentUrl}`);
+      if (response.isLoggedIn && response.username && response.username !== "active_kaggle_user") {
+        renderUserInfo(response);
+        // Persist to storage
+        chrome.storage.local.set({ detectedUser: response });
+        // Notify background service worker
+        chrome.runtime.sendMessage({ action: "USER_DETECTED", user: response });
+
+        // Forward immediately to Python Bridge HTTP server
+        const port = bridgePortInput.value.trim() || "8765";
+        fetch(`http://127.0.0.1:${port}/user`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(response)
+        }).catch(() => {});
+
+        alert(`Logged in Kaggle User Detected & Synced with Automation:\nUsername: @${response.username}\nDisplay Name: ${response.displayName}\nURL: ${response.currentUrl}`);
       } else {
         alert(`Kaggle page loaded, but no active logged-in user session found.\nURL: ${response.currentUrl}`);
       }

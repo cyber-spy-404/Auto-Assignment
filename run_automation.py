@@ -599,6 +599,12 @@ def main():
             detected_user = clean_kaggle_username(fallback_user)
             print(f"      - Kaggle Account:  @{detected_user} (derived from active profile email / fallback)")
 
+    # Cross-verify with profile history to ensure authentic display name
+    if detected_user and (not detected_author or "/" in detected_author or detected_author == detected_user):
+        h_info = ChromeProfileManager.detect_kaggle_user_from_history(udd, profile_folder)
+        if h_info and h_info.get("username") == detected_user and h_info.get("display_name"):
+            detected_author = h_info["display_name"]
+
     # Sanitize detected author (must not be a URL path or slug)
     if detected_author and ("/" in detected_author or detected_author.startswith("code")):
         detected_author = None
@@ -608,7 +614,10 @@ def main():
         current_author = args.author
     elif detected_author:
         current_author = detected_author
-    elif profile_info.get("gaia_name"):
+    elif detected_user and detected_user != "kaggle_user":
+        # Format detected username nicely into full name (e.g. jagannathbarman -> Jagannath Barman)
+        current_author = detected_user.replace("-", " ").replace("_", " ").title()
+    elif profile_info.get("gaia_name") and (not detected_user or detected_user in profile_info.get("email", "")):
         current_author = profile_info["gaia_name"]
     elif profile_info.get("name"):
         current_author = profile_info["name"]

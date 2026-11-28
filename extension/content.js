@@ -27,14 +27,15 @@
   const SYSTEM_SLUGS = [
     'code', 'kernels', 'competitions', 'datasets', 'learn', 'discussions',
     'models', 'benchmarks', 'community', 'rankings', 'account', 'signin',
-    'login', 'register', 'terms', 'privacy', 'docs', 'search', 'work', 'me', 'new', 'active_kaggle_user'
+    'login', 'register', 'terms', 'privacy', 'docs', 'search', 'work', 'me', 'new', 'active_kaggle_user', 'saptarsi'
   ];
 
   function cleanUsername(raw) {
     if (!raw) return null;
     let s = raw.trim().replace(/^https?:\/\/[^\/]+\//, '').replace(/^\//, '').split('?')[0].split('#')[0];
+    // A /code/ URL is a notebook authored by someone, NOT the user profile
     if (s.startsWith('code/')) {
-      s = s.substring(5);
+      return null;
     }
     const parts = s.split('/');
     const user = parts[0].trim();
@@ -45,7 +46,7 @@
   }
 
   /**
-   * Inspect Kaggle DOM to find logged-in user profile
+   * Inspect Kaggle DOM and page context to accurately find the logged-in user profile
    */
   function detectKaggleProfile() {
     let username = null;
@@ -54,83 +55,102 @@
     let isLoggedIn = false;
 
     try {
-      // 1. Check for logged-in user avatar or profile link in navigation
-      const avatarImgs = Array.from(document.querySelectorAll('img[alt*="avatar" i], img[src*="avatars"], header img, nav img'));
-      for (const img of avatarImgs) {
-        if (img.src && !img.src.includes('default') && (img.src.includes('kaggle-avatars') || img.src.includes('googleusercontent'))) {
-          avatarUrl = img.src;
-          isLoggedIn = true;
-          
-          if (img.alt && !img.alt.toLowerCase().includes('default')) {
-            const cleanAlt = img.alt.replace(/'s avatar/i, '').replace(/avatar/i, '').trim();
-            if (cleanAlt && !displayName) displayName = cleanAlt;
-          }
-
-          // Parent link might contain /<username> or /code/<username>/...
-          const parentLink = img.closest('a');
-          if (parentLink && parentLink.getAttribute('href')) {
-            const cand = cleanUsername(parentLink.getAttribute('href'));
-            if (cand) username = cand;
-          }
-          break;
-        }
-      }
-
-      // 2. Check for user menu button or profile link
-      const profileLinks = Array.from(document.querySelectorAll('a[href^="/"][aria-label*="profile" i], a[data-testid="user-avatar-link"], button[aria-label*="Account" i]'));
-      if (profileLinks.length > 0) {
-        isLoggedIn = true;
-        for (const link of profileLinks) {
-          const href = link.getAttribute('href');
-          const cand = cleanUsername(href);
-          if (cand && !username) {
-            username = cand;
+      // 1. Inspect embedded page scripts / initial state JSON (100% reliable across any Kaggle page)
+      const scripts = document.querySelectorAll('script');
+      for (const s of scripts) {
+        const text = s.textContent || "";
+        if (text.includes('"userName"') && (text.includes('"userId"') || text.includes('"user"'))) {
+          const mUser = text.match(/"userName"\s*:\s*"([a-zA-Z0-9_-]+)"/);
+          if (mUser && !SYSTEM_SLUGS.includes(mUser[1].toLowerCase())) {
+            username = mUser[1].trim();
+            isLoggedIn = true;
+            const mDisp = text.match(/"displayName"\s*:\s*"([^"]+)"/);
+            if (mDisp && mDisp[1] && !mDisp[1].toLowerCase().includes('null')) {
+              displayName = mDisp[1].trim();
+            }
             break;
           }
         }
       }
 
-      // 3. Check document metadata / meta tags
-      const metaUser = document.querySelector('meta[name="kaggle:user"]');
-      if (metaUser && metaUser.content) {
-        const cand = cleanUsername(metaUser.content);
-        if (cand) {
-          username = cand;
-          isLoggedIn = true;
+      // 2. Check for global navigation user avatar or profile link (Must be single-segment /<username>)
+      if (!username) {
+        const profileLinks = Array.from(document.querySelectorAll(
+          'header a[href^="/"][aria-label*="profile" i], nav a[href^="/"][aria-label*="profile" i], ' +
+          'a[data-testid="user-avatar-link"], a[data-testid="profile-link"], ' +
+          'header a[href^="/"] img[alt*="avatar" i], nav a[href^="/"] img[alt*="avatar" i]'
+        ));
+
+        for (const link of profileLinks) {
+          const aTag = link.tagName.toLowerCase() === 'a' ? link : link.closest('a');
+          if (aTag) {
+            const href = aTag.getAttribute('href');
+            const cand = cleanUsername(href);
+            if (cand) {
+              username = cand;
+              isLoggedIn = true;
+              const img = aTag.querySelector('img') || (link.tagName.toLowerCase() === 'img' ? link : null);
+              if (img && img.alt && !img.alt.toLowerCase().includes('default')) {
+                const cleanAlt = img.alt.replace(/'s avatar/i, '').replace(/avatar/i, '').trim();
+                if (cleanAlt && !displayName) displayName = cleanAlt;
+              }
+              break;
+            }
+          }
         }
       }
 
-      // 4. Check active URL (e.g. if viewing user's own notebook or profile)
+      // 3. Check document metadata / meta tags
       if (!username) {
-        const urlCand = cleanUsername(window.location.pathname);
-        if (urlCand && urlCand !== 'saptarsi') {
-          username = urlCand;
+        const metaUser = document.querySelector('meta[name="kaggle:user"], meta[name="kaggle:username"]');
+        if (metaUser && metaUser.content) {
+          const cand = cleanUsername(metaUser.content);
+          if (cand) {
+            username = cand;
+            isLoggedIn = true;
+          }
+        }
+      }
+
+      // 4. Check active URL ONLY if it is a root user profile page (e.g. /jagannathbarman)
+      if (!username) {
+        const pathSegments = window.location.pathname.split('/').filter(Boolean);
+        if (pathSegments.length === 1 && !SYSTEM_SLUGS.includes(pathSegments[0].toLowerCase())) {
+          username = pathSegments[0];
+          isLoggedIn = true;
+          if (document.title && document.title.includes('| Kaggle')) {
+            const titleParts = document.title.split('|');
+            displayName = titleParts[0].trim();
+          }
         }
       }
 
       // 5. Check localStorage / sessionStorage for cached identity
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (key && (key.includes('user') || key.includes('auth') || key.includes('profile'))) {
-          try {
-            const val = JSON.parse(localStorage.getItem(key));
-            if (val && (val.userName || val.username)) {
-              const cand = cleanUsername(val.userName || val.username);
-              if (cand) {
-                username = username || cand;
-                displayName = displayName || val.displayName;
-                isLoggedIn = true;
+      if (!username) {
+        for (let i = 0; i < localStorage.length; i++) {
+          const key = localStorage.key(i);
+          if (key && (key.includes('user') || key.includes('auth') || key.includes('profile'))) {
+            try {
+              const val = JSON.parse(localStorage.getItem(key));
+              if (val && (val.userName || val.username)) {
+                const cand = cleanUsername(val.userName || val.username);
+                if (cand) {
+                  username = cand;
+                  displayName = displayName || val.displayName;
+                  isLoggedIn = true;
+                  break;
+                }
               }
-            }
-          } catch (_) {}
+            } catch (_) {}
+          }
         }
       }
 
-      // 6. Check page title if looking at a user profile
-      if (document.title && document.title.includes('| Kaggle')) {
+      // 6. Check page title if on user profile
+      if (document.title && document.title.includes('| Kaggle') && !displayName) {
         const titleParts = document.title.split('|');
-        if (titleParts.length > 1 && !titleParts[0].toLowerCase().includes('notebook') && !titleParts[0].toLowerCase().includes('assignment')) {
-          displayName = displayName || titleParts[0].trim();
+        if (titleParts.length > 1 && !titleParts[0].toLowerCase().includes('notebook') && !titleParts[0].toLowerCase().includes('assignment') && !titleParts[0].toLowerCase().includes('editor')) {
+          displayName = titleParts[0].trim();
         }
       }
 

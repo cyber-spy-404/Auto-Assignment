@@ -50,7 +50,22 @@ class BridgeState:
             self.cached_tabs = data.get("tabs", [])
             self.extension_version = data.get("extensionVersion", "1.0.0")
             if data.get("user") and isinstance(data["user"], dict) and data["user"].get("username"):
-                self.detected_user = data["user"]
+                raw_u = str(data["user"]["username"]).strip().replace("code/", "").split("/")[0].strip()
+                system_slugs = {
+                    'code', 'kernels', 'competitions', 'datasets', 'learn', 'discussions',
+                    'models', 'benchmarks', 'community', 'rankings', 'account', 'signin',
+                    'login', 'register', 'terms', 'privacy', 'docs', 'search', 'work', 'me', 'new', 'active_kaggle_user', 'saptarsi'
+                }
+                if raw_u and raw_u.lower() not in system_slugs:
+                    disp = data["user"].get("displayName") or raw_u
+                    if "/" in disp or disp.startswith("code"):
+                        disp = raw_u
+                    self.detected_user = {
+                        "username": raw_u,
+                        "displayName": disp,
+                        "isLoggedIn": True,
+                        "source": "heartbeat"
+                    }
 
     def is_connected(self, max_silence_sec: float = 6.0) -> bool:
         with self.lock:
@@ -134,6 +149,32 @@ class BridgeRequestHandler(BaseHTTPRequestHandler):
             _bridge_state.update_heartbeat(body)
             self._send_cors_headers(200)
             self.wfile.write(json.dumps({"acknowledged": True}).encode("utf-8"))
+
+        elif url_path == "/user":
+            user_data = body.get("user") if "user" in body else body
+            raw_u = str(user_data.get("username", "")).strip().replace("code/", "").split("/")[0].strip()
+            system_slugs = {
+                'code', 'kernels', 'competitions', 'datasets', 'learn', 'discussions',
+                'models', 'benchmarks', 'community', 'rankings', 'account', 'signin',
+                'login', 'register', 'terms', 'privacy', 'docs', 'search', 'work', 'me', 'new', 'active_kaggle_user', 'saptarsi'
+            }
+            if raw_u and raw_u.lower() not in system_slugs:
+                disp = user_data.get("displayName") or raw_u
+                if "/" in disp or disp.startswith("code"):
+                    disp = raw_u
+                with _bridge_state.lock:
+                    _bridge_state.detected_user = {
+                        "username": raw_u,
+                        "displayName": disp,
+                        "isLoggedIn": True,
+                        "source": "direct_extension_push"
+                    }
+                logger.info(f"Direct user push from Chrome Extension: @{raw_u} ({disp})")
+
+            self._send_cors_headers(200)
+            with _bridge_state.lock:
+                cur_user = dict(_bridge_state.detected_user)
+            self.wfile.write(json.dumps({"acknowledged": True, "user": cur_user}).encode("utf-8"))
 
         elif url_path == "/response":
             cmd_id = body.get("id")
