@@ -152,6 +152,19 @@ class ChromeProfileManager:
         logger.info("No active Kaggle login detected in browser session (guest mode).")
         return user_info
 
+    REFERENCE_KAGGLE_NOTEBOOKS = {
+        "a1_main": "https://www.kaggle.com/code/saptarsi/citations-analysis",
+        "a1_ref": "https://www.kaggle.com/code/saptarsi/linear-regression-sg",
+        "a2_main": "https://www.kaggle.com/code/saptarsi/decision-tree-sg",
+        "a2_3_ref": "https://www.kaggle.com/code/saptarsi/insideaimlbagging-boosting-randomforest",
+        "a3_main": "https://www.kaggle.com/code/saptarsi/voting-classifiers",
+    }
+
+    @classmethod
+    def get_reference_notebook_links(cls) -> Dict[str, str]:
+        """Returns the canonical reference Kaggle notebook URLs instructed in the assignment PDF."""
+        return dict(cls.REFERENCE_KAGGLE_NOTEBOOKS)
+
     @classmethod
     def get_user_notebook_links(cls, username: Optional[str] = None) -> Dict[str, str]:
         """Generates dynamic Kaggle assignment links for ANY given or auto-detected username."""

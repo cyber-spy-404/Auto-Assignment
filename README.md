@@ -154,8 +154,12 @@ python run_automation.py --remote-debug --port 9224
 ```
 *If the specified port is occupied by a non-CDP process, the engine automatically detects it and binds to the next available free port.*
 
-### 2. Auto-Fork Reference Notebooks, Rename & Attach to Report:
-To automatically fork reference notebooks (`insideaiml/linear-regression-insideaiml`, `insideaiml/bagging-boosting-randomforest`), create user-owned assignment copies, rename them, and embed your new links directly into the Word deliverable:
+### 2. Auto-Navigate Reference Notebooks & Capture Screenshots:
+Browser navigation and remote debugging **always navigate the official reference Kaggle notebooks instructed in the assignment syllabus** (`saptarsi/...`), never a personal username:
+- **Assignment 1:** [saptarsi/citations-analysis](https://www.kaggle.com/code/saptarsi/citations-analysis) & [saptarsi/linear-regression-sg](https://www.kaggle.com/code/saptarsi/linear-regression-sg)
+- **Assignment 2:** [saptarsi/decision-tree-sg](https://www.kaggle.com/code/saptarsi/decision-tree-sg) & [saptarsi/insideaimlbagging-boosting-randomforest](https://www.kaggle.com/code/saptarsi/insideaimlbagging-boosting-randomforest)
+- **Assignment 3:** [saptarsi/insideaimlbagging-boosting-randomforest](https://www.kaggle.com/code/saptarsi/insideaimlbagging-boosting-randomforest) & [saptarsi/voting-classifiers](https://www.kaggle.com/code/saptarsi/voting-classifiers)
+
 ```bash
 python run_automation.py \
     --profile "ASWIF" \
@@ -164,12 +168,10 @@ python run_automation.py \
     --auto-fork-rename
 ```
 
-### 3. What Happens During Auto-Fork & Rename:
-1. **Introspects Logged-in Account:** Detects the username from the active browser session (`@username`).
-2. **Checks User Version:** Navigates to `https://www.kaggle.com/code/<username>/<assignment-slug>`. If already active, verifies and links it.
-3. **Automated Fork & Title Rename:** If not present, clicks `Copy & Edit` on the reference notebook, renames the title to the required assignment name, and captures the user's permanent link.
-4. **Remote Debugging Screenshots:** Captures full-resolution retina viewport screenshots of the user's notebooks using Chrome's remote debugging session.
-5. **Report Embedding:** Injects the newly created user-owned URLs into the Executive Summary, Assignment sections, and Synthesis table of the Word document (`.docx`).
+### 3. What Happens During Execution:
+1. **Always Navigates Official References:** Chrome directly opens each reference Kaggle notebook (`saptarsi/...`), waits for full hydration, and captures authentic high-DPI browser screenshots.
+2. **Dynamic Account Introspection:** Identifies the logged-in user profile from the active browser session (`@username`).
+3. **Report Embedding:** Injects both the official reference Kaggle URLs and the student's submission URLs into the Word document (`.docx`), ensuring full traceability back to the course syllabus.
 
 ---
 
@@ -206,10 +208,16 @@ The `data_loader.py` module automatically searches the local directory, download
 
 ---
 
-## 🔗 Verified Public Kaggle Notebooks
+## 🔗 Official Reference & Submission Kaggle Notebooks
 
-All models in this automation suite correspond directly to the verified public Kaggle implementations:
+### Official Syllabus References (Always Navigated in Chrome):
+- **Assignment 1 (Main):** [saptarsi/citations-analysis](https://www.kaggle.com/code/saptarsi/citations-analysis)
+- **Assignment 1 (Ref):** [saptarsi/linear-regression-sg](https://www.kaggle.com/code/saptarsi/linear-regression-sg)
+- **Assignment 2 (Main):** [saptarsi/decision-tree-sg](https://www.kaggle.com/code/saptarsi/decision-tree-sg)
+- **Assign 2 & 3 (Ref):** [saptarsi/insideaimlbagging-boosting-randomforest](https://www.kaggle.com/code/saptarsi/insideaimlbagging-boosting-randomforest)
+- **Assignment 3 (Main):** [saptarsi/voting-classifiers](https://www.kaggle.com/code/saptarsi/voting-classifiers)
 
+### Student Submission Copies:
 - **Assignment 1 (Main):** [assignment-1-citations-analysis-regression](https://www.kaggle.com/code/mdaswifrezasarkar/assignment-1-citations-analysis-regression)
 - **Assignment 1 (Ref):** [assignment-1-ref-linear-regression-advertising](https://www.kaggle.com/code/mdaswifrezasarkar/assignment-1-ref-linear-regression-advertising)
 - **Assignment 2 (Main):** [assignment-2-decision-tree-random-forest](https://www.kaggle.com/code/mdaswifrezasarkar/assignment-2-decision-tree-random-forest)

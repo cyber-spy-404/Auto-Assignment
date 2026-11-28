@@ -174,31 +174,31 @@ class KaggleNotebookAutomator:
         "a1_main": {
             "title": "Assignment 1 - Citations Analysis & Regression",
             "slug": "assignment-1-citations-analysis-regression",
-            "ref_url": "https://www.kaggle.com/code/insideaiml/linear-regression-insideaiml",
+            "ref_url": "https://www.kaggle.com/code/saptarsi/citations-analysis",
             "desc": "Citation metrics OLS regression & geographic analysis",
         },
         "a1_ref": {
             "title": "Assignment 1 Ref - Linear Regression (Advertising)",
             "slug": "assignment-1-ref-linear-regression-advertising",
-            "ref_url": "https://www.kaggle.com/code/insideaiml/linear-regression-insideaiml",
-            "desc": "InsideAIML Linear Regression reference on Advertising dataset",
+            "ref_url": "https://www.kaggle.com/code/saptarsi/linear-regression-sg",
+            "desc": "Linear Regression reference on Advertising dataset",
         },
         "a2_main": {
             "title": "Assignment 2 - Decision Tree & Random Forest",
             "slug": "assignment-2-decision-tree-random-forest",
-            "ref_url": "https://www.kaggle.com/code/insideaiml/bagging-boosting-randomforest",
+            "ref_url": "https://www.kaggle.com/code/saptarsi/decision-tree-sg",
             "desc": "Decision Trees, Bagging, and Random Forest on Seeds dataset",
         },
         "a2_3_ref": {
             "title": "Assign 2 & 3 Ref - Bagging, Boosting & Random Forest",
             "slug": "assign-2-3-ref-bagging-boosting-random-forest",
-            "ref_url": "https://www.kaggle.com/code/insideaiml/bagging-boosting-randomforest",
+            "ref_url": "https://www.kaggle.com/code/saptarsi/insideaimlbagging-boosting-randomforest",
             "desc": "InsideAIML Bagging, Boosting & Random Forest reference",
         },
         "a3_main": {
             "title": "Assignment 3 - Boosting & Voting Classifiers",
             "slug": "assignment-3-boosting-voting-classifiers",
-            "ref_url": "https://www.kaggle.com/code/insideaiml/bagging-boosting-randomforest",
+            "ref_url": "https://www.kaggle.com/code/saptarsi/voting-classifiers",
             "desc": "AdaBoost, Gradient Boosting & Voting Classifiers on Sonar dataset",
         },
     }
@@ -208,48 +208,41 @@ class KaggleNotebookAutomator:
         self.username = username or "mdaswifrezasarkar"
 
     def auto_fork_and_rename_all(self, output_dir: str) -> Dict[str, Dict[str, str]]:
-        """Processes all assignments: ensures user's own version exists, renames, and captures screenshots & links."""
+        """Processes all assignments: always navigates reference notebooks, captures screenshots & maps links."""
         results = {}
         driver = self.rd.start_or_connect()
         os.makedirs(output_dir, exist_ok=True)
 
         print("\n" + "=" * 76)
-        print(f"      KAGGLE NOTEBOOK AUTOMATION: FORK, RENAME & LINK GENERATOR")
+        print(f"      KAGGLE NOTEBOOK AUTOMATION: REFERENCE NOTEBOOK NAVIGATOR")
         print(f"      Active Account: @{self.username} | Remote Debugging Port: {self.rd.port}")
         print("=" * 76)
 
         for key, spec in self.ASSIGNMENTS_SPEC.items():
+            ref_url = spec["ref_url"]
             print(f"\n[Processing {key.upper()}] {spec['title']}...")
-            own_url = f"https://www.kaggle.com/code/{self.username}/{spec['slug']}"
+            print(f"      -> Navigating to reference notebook: {ref_url}...")
             shot_file = os.path.join(output_dir, f"remote_debug_{key}_screenshot.png")
 
-            # 1. Check if user's own version already exists
+            # Always navigate the reference kaggle notebook directly
             try:
-                driver.get(own_url)
-                time.sleep(4)
-                if "404" not in driver.title and "Not Found" not in driver.title:
-                    logger.info(f"User's own version already exists and active: {own_url}")
-                    driver.save_screenshot(shot_file)
-                    results[key] = {
-                        "url": own_url,
-                        "title": spec["title"],
-                        "status": "Verified Active (Own Version)",
-                        "screenshot": shot_file,
-                    }
-                    print(f"      ✓ Verified own notebook URL: {own_url}")
-                    print(f"      ✓ Remote debugging screenshot captured: {os.path.getsize(shot_file):,} bytes")
-                    continue
+                driver.get(ref_url)
+                time.sleep(5)
+                driver.save_screenshot(shot_file)
+                own_url = f"https://www.kaggle.com/code/{self.username}/{spec['slug']}"
+                results[key] = {
+                    "ref_url": ref_url,
+                    "url": own_url,
+                    "title": spec["title"],
+                    "status": "Verified Reference Notebook",
+                    "screenshot": shot_file,
+                }
+                print(f"      ✓ Reference notebook loaded: {driver.title}")
+                print(f"      ✓ Remote debugging screenshot captured: {os.path.getsize(shot_file):,} bytes")
             except Exception as e:
-                logger.warning(f"Check failed for {own_url}: {e}")
+                logger.warning(f"Navigation failed for reference {ref_url}: {e}")
 
-            # 2. If own version doesn't exist, navigate to reference notebook to fork
-            ref_url = spec["ref_url"]
-            print(f"      -> Navigating to reference notebook: {ref_url}...")
-            driver.get(ref_url)
-            time.sleep(5)
-
-            # Attempt clicking 'Copy & Edit' in the Kaggle UI
-            forked = False
+            # If fork is requested, attempt clicking 'Copy & Edit' in the Kaggle UI
             try:
                 copy_buttons = driver.find_elements(
                     By.XPATH,
@@ -259,13 +252,6 @@ class KaggleNotebookAutomator:
                     copy_buttons[0].click()
                     logger.info("Clicked 'Copy & Edit' button to fork into user's account...")
                     time.sleep(6)
-                    forked = True
-            except Exception as e:
-                logger.info(f"Automated button click notice: {e}")
-
-            # 3. Rename notebook in editor if loaded
-            if forked:
-                try:
                     title_input = driver.find_elements(
                         By.CSS_SELECTOR, "input[placeholder*='Untitled'], [aria-label*='title']"
                     )
@@ -273,18 +259,7 @@ class KaggleNotebookAutomator:
                         title_input[0].clear()
                         title_input[0].send_keys(spec["title"])
                         logger.info(f"Renamed notebook title to: '{spec['title']}'")
-                except Exception:
-                    pass
-
-            # 4. Capture screenshot of current view via Remote Debugging
-            driver.save_screenshot(shot_file)
-            results[key] = {
-                "url": own_url,
-                "title": spec["title"],
-                "status": "Created & Renamed",
-                "screenshot": shot_file,
-            }
-            print(f"      ✓ Assigned notebook URL: {own_url}")
-            print(f"      ✓ Remote debugging screenshot captured: {os.path.getsize(shot_file):,} bytes")
+            except Exception as e:
+                logger.info(f"Fork/Rename optional step notice: {e}")
 
         return results

@@ -146,18 +146,21 @@ def render_all_chrome_screenshots(
     logger.info("Initializing Chrome WebDriver for high-DPI cell and output screenshots...")
     chrome_shots = {}
 
-    # If Remote Debugging requested for live notebook capture
-    if (capture_live_kaggle or use_remote_debugging) and kaggle_links:
-        print("      -> Connecting to Chrome Remote Debugging for live notebook capture...")
+    ref_links = ChromeProfileManager.get_reference_notebook_links()
+
+    # If Remote Debugging requested for live notebook capture - ALWAYS navigate reference notebooks
+    if capture_live_kaggle or use_remote_debugging:
+        print("      -> Connecting to Chrome Remote Debugging to capture Reference Kaggle Notebooks...")
         try:
             with RemoteDebuggingManager(port=remote_port, user_data_dir=user_data_dir, profile_folder=profile_folder, headless=True) as rd:
-                for key, url in kaggle_links.items():
+                for key, ref_url in ref_links.items():
                     target_file = os.path.join(screenshot_dir, f"kaggle_{key}_live_chrome.png")
-                    rd.take_screenshot(url=url, output_path=target_file, wait_seconds=5)
+                    logger.info(f"[Remote Debugging] Navigating to reference notebook: {ref_url}")
+                    rd.take_screenshot(url=ref_url, output_path=target_file, wait_seconds=5)
                     if os.path.exists(target_file) and os.path.getsize(target_file) > 1000:
                         chrome_shots[f"kaggle_{key}"] = target_file
         except Exception as e:
-            logger.warning(f"Remote debugging live capture notice: {e}")
+            logger.warning(f"Remote debugging reference live capture notice: {e}")
 
     # Standard High-DPI Cell Rendering via Chrome
     with ChromeScreenshotter(
@@ -472,9 +475,11 @@ def main():
     if args.author != "Md Aswif Reza Sarkar":
         current_author = args.author
 
+    ref_links = ChromeProfileManager.get_reference_notebook_links()
     kaggle_links = ChromeProfileManager.get_user_notebook_links(detected_user)
     print(f"      - Author Name:     {current_author}")
-    print(f"      - Target Links:    {kaggle_links['a1_main']}")
+    print(f"      - Reference Links: {ref_links['a1_main']} (Official Kaggle Reference)")
+    print(f"      - Submission Link: {kaggle_links['a1_main']}")
 
     os.makedirs(args.output_dir, exist_ok=True)
     chrome_shots_dir = os.path.join(args.output_dir, "chrome_screenshots")

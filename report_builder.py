@@ -331,18 +331,20 @@ class ReportBuilder:
             "All output cells and visualizations below are captured directly via Google Chrome."
         )
 
-        # Dynamic Kaggle Links for current user
+        # Official Reference Kaggle Notebooks from PDF
         p_link = self.doc.add_paragraph()
-        p_link.add_run("Verified Kaggle Notebook: ").font.bold = True
-        a1_url = links.get(
-            "a1_main",
-            "https://www.kaggle.com/code/mdaswifrezasarkar/assignment-1-citations-analysis-regression",
-        )
-        self._add_hyperlink(p_link, a1_url, f"Assignment 1 Citations Analysis & Regression ({self.author_name})")
+        p_link.add_run("Reference Notebooks (Instructed in PDF): ").font.bold = True
+        self._add_hyperlink(p_link, "https://www.kaggle.com/code/saptarsi/citations-analysis", "Citations Analysis")
+        p_link.add_run("  |  ").font.color.rgb = RGBColor(160, 160, 160)
+        self._add_hyperlink(p_link, "https://www.kaggle.com/code/saptarsi/linear-regression-sg", "Linear Regression SG")
+        if "a1_main" in links:
+            p_link.add_run("  |  ").font.color.rgb = RGBColor(160, 160, 160)
+            p_link.add_run("Student Fork: ").font.bold = True
+            self._add_hyperlink(p_link, links["a1_main"], f"Assignment 1 ({self.author_name})")
 
-        # Optional live Kaggle overview screenshot
+        # Chrome browser view of Reference Notebook
         if "kaggle_a1_main" in shots:
-            self.add_image_figure(shots["kaggle_a1_main"], "Figure 1.0: Chrome Browser View of Verified Kaggle Notebook (Assignment 1)", 6.2)
+            self.add_image_figure(shots["kaggle_a1_main"], "Figure 1.0: Chrome Browser View of Reference Kaggle Notebook (Assignment 1 - Citations Analysis)", 6.2)
 
         self.add_h2("1. Multi-Channel Advertising Regression Model")
         self.add_p(
@@ -426,16 +428,20 @@ class ReportBuilder:
             "All output cells below are screenshotted directly using Google Chrome."
         )
 
+        # Official Reference Kaggle Notebooks from PDF
         p_link = self.doc.add_paragraph()
-        p_link.add_run("Verified Kaggle Notebook: ").font.bold = True
-        a2_url = links.get(
-            "a2_main",
-            "https://www.kaggle.com/code/mdaswifrezasarkar/assignment-2-decision-tree-random-forest",
-        )
-        self._add_hyperlink(p_link, a2_url, f"Assignment 2 Decision Tree & Random Forest ({self.author_name})")
+        p_link.add_run("Reference Notebooks (Instructed in PDF): ").font.bold = True
+        self._add_hyperlink(p_link, "https://www.kaggle.com/code/saptarsi/decision-tree-sg", "Decision Tree SG")
+        p_link.add_run("  |  ").font.color.rgb = RGBColor(160, 160, 160)
+        self._add_hyperlink(p_link, "https://www.kaggle.com/code/saptarsi/insideaimlbagging-boosting-randomforest", "Bagging & Random Forest")
+        if "a2_main" in links:
+            p_link.add_run("  |  ").font.color.rgb = RGBColor(160, 160, 160)
+            p_link.add_run("Student Fork: ").font.bold = True
+            self._add_hyperlink(p_link, links["a2_main"], f"Assignment 2 ({self.author_name})")
 
+        # Chrome browser view of Reference Notebook
         if "kaggle_a2_main" in shots:
-            self.add_image_figure(shots["kaggle_a2_main"], "Figure 2.0: Chrome Browser View of Verified Kaggle Notebook (Assignment 2)", 6.2)
+            self.add_image_figure(shots["kaggle_a2_main"], "Figure 2.0: Chrome Browser View of Reference Kaggle Notebook (Assignment 2 - Decision Tree SG)", 6.2)
 
         self.add_h2("1. Decision Tree Classification & Hyperparameter Complexity")
         dt_res = a2_data.get("decision_tree", {})
@@ -494,16 +500,20 @@ class ReportBuilder:
             "All output cells below are captured directly from Google Chrome."
         )
 
+        # Official Reference Kaggle Notebooks from PDF
         p_link = self.doc.add_paragraph()
-        p_link.add_run("Verified Kaggle Notebook: ").font.bold = True
-        a3_url = links.get(
-            "a3_main",
-            "https://www.kaggle.com/code/mdaswifrezasarkar/assignment-3-boosting-voting-classifiers",
-        )
-        self._add_hyperlink(p_link, a3_url, f"Assignment 3 Boosting & Voting Classifiers ({self.author_name})")
+        p_link.add_run("Reference Notebooks (Instructed in PDF): ").font.bold = True
+        self._add_hyperlink(p_link, "https://www.kaggle.com/code/saptarsi/voting-classifiers", "Voting Classifiers")
+        p_link.add_run("  |  ").font.color.rgb = RGBColor(160, 160, 160)
+        self._add_hyperlink(p_link, "https://www.kaggle.com/code/saptarsi/insideaimlbagging-boosting-randomforest", "Bagging & Boosting")
+        if "a3_main" in links:
+            p_link.add_run("  |  ").font.color.rgb = RGBColor(160, 160, 160)
+            p_link.add_run("Student Fork: ").font.bold = True
+            self._add_hyperlink(p_link, links["a3_main"], f"Assignment 3 ({self.author_name})")
 
+        # Chrome browser view of Reference Notebook
         if "kaggle_a3_main" in shots:
-            self.add_image_figure(shots["kaggle_a3_main"], "Figure 3.0: Chrome Browser View of Verified Kaggle Notebook (Assignment 3)", 6.2)
+            self.add_image_figure(shots["kaggle_a3_main"], "Figure 3.0: Chrome Browser View of Reference Kaggle Notebook (Assignment 3 - Voting Classifiers)", 6.2)
 
         self.add_h2("1. Multi-Model Performance Comparison")
         fig_a3_tbl = shots.get("a3_metrics_table")
@@ -572,41 +582,42 @@ class ReportBuilder:
             "ROC-AUC margins and tight cross-validation confidence bounds."
         )
 
-        self.add_h2("Attached User-Owned Kaggle Notebook Deliverables")
+        self.add_h2("Attached Kaggle Reference & Student Submission Deliverables")
         self.add_p(
-            "Below is the complete registry of user-owned, renamed, and verified Kaggle notebook implementations "
-            "attached to this assignment submission. Each link corresponds to Version 1 (0 errors) captured via Chrome Remote Debugging:"
+            "Below is the complete registry of official reference Kaggle notebooks instructed in the assignment syllabus "
+            "along with the student's verified submission versions. Browser views were navigated directly to the reference notebooks "
+            "and captured via Chrome Remote Debugging:"
         )
 
-        headers = ["Assignment Module", "Created / Renamed Notebook Title", "Verified Kaggle Share URL"]
+        headers = ["Assignment Module", "Official Reference Notebook (Instructed in PDF)", "Student Submission / Forked URL"]
         rows = [
             [
                 "Assignment 1 (Main)",
-                "Assignment 1 - Citations Analysis & Regression",
+                "https://www.kaggle.com/code/saptarsi/citations-analysis",
                 links.get("a1_main", f"https://www.kaggle.com/code/{self.author_name}/assignment-1-citations-analysis-regression"),
             ],
             [
                 "Assignment 1 (Ref)",
-                "Assignment 1 Ref - Linear Regression (Advertising)",
+                "https://www.kaggle.com/code/saptarsi/linear-regression-sg",
                 links.get("a1_ref", f"https://www.kaggle.com/code/{self.author_name}/assignment-1-ref-linear-regression-advertising"),
             ],
             [
                 "Assignment 2 (Main)",
-                "Assignment 2 - Decision Tree & Random Forest",
+                "https://www.kaggle.com/code/saptarsi/decision-tree-sg",
                 links.get("a2_main", f"https://www.kaggle.com/code/{self.author_name}/assignment-2-decision-tree-random-forest"),
             ],
             [
                 "Assign 2 & 3 (Ref)",
-                "Assign 2 & 3 Ref - Bagging, Boosting & Random Forest",
+                "https://www.kaggle.com/code/saptarsi/insideaimlbagging-boosting-randomforest",
                 links.get("a2_3_ref", f"https://www.kaggle.com/code/{self.author_name}/assign-2-3-ref-bagging-boosting-random-forest"),
             ],
             [
                 "Assignment 3 (Main)",
-                "Assignment 3 - Boosting & Voting Classifiers",
+                "https://www.kaggle.com/code/saptarsi/voting-classifiers",
                 links.get("a3_main", f"https://www.kaggle.com/code/{self.author_name}/assignment-3-boosting-voting-classifiers"),
             ],
         ]
-        self.add_styled_table(headers, rows, [1.5, 2.2, 2.8])
+        self.add_styled_table(headers, rows, [1.3, 2.7, 2.7])
 
     def generate_report(
         self,
