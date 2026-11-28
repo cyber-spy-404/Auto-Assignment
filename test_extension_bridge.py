@@ -198,6 +198,62 @@ class TestExtensionBridge(unittest.TestCase):
         self.assertTrue(results["a1_main"]["inEditor"])
         self.assertIn("/edit", results["a1_main"]["editUrl"])
 
+    def test_05_navigate_and_capture_tracks_tab_id(self):
+        img = Image.new("RGB", (320, 240), color=(15, 118, 110))
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        data_url = f"data:image/png;base64,{base64.b64encode(buf.getvalue()).decode('utf-8')}"
+        seen_commands = []
+
+        def nav_simulator():
+            poll_url = f"http://{TEST_HOST}:{TEST_PORT}/poll"
+            resp_url = f"http://{TEST_HOST}:{TEST_PORT}/response"
+            for _ in range(25):
+                time.sleep(0.1)
+                try:
+                    with urllib.request.urlopen(poll_url, timeout=2) as r:
+                        task = json.loads(r.read().decode("utf-8"))
+                        cmd = task.get("command")
+                        if cmd in ("NAVIGATE_TAB", "CAPTURE_TAB"):
+                            seen_commands.append((cmd, task.get("params", {})))
+                            if cmd == "NAVIGATE_TAB":
+                                data = {"tabId": 777, "url": task["params"]["url"], "title": "Citations Analysis | Kaggle"}
+                            else:
+                                data = {"tabId": 777, "dataUrl": data_url, "url": "https://www.kaggle.com/code/saptarsi/citations-analysis"}
+                            req = urllib.request.Request(
+                                resp_url,
+                                data=json.dumps({"id": task["id"], "command": cmd, "status": "success", "data": data}).encode("utf-8"),
+                                headers={"Content-Type": "application/json"},
+                                method="POST",
+                            )
+                            with urllib.request.urlopen(req, timeout=2):
+                                pass
+                            if len(seen_commands) >= 2:
+                                break
+                except Exception:
+                    pass
+
+        t = threading.Thread(target=nav_simulator, daemon=True)
+        t.start()
+        out_file = os.path.abspath("output/test_nav_capture.png")
+        if os.path.exists(out_file):
+            os.remove(out_file)
+        saved = self.bridge.navigate_and_capture(
+            url="https://www.kaggle.com/code/saptarsi/citations-analysis",
+            output_path=out_file,
+            wait_sec=1,
+            open_new_tab=True,
+            timeout=6.0,
+        )
+        self.assertEqual(saved, out_file)
+        self.assertEqual(seen_commands[0][0], "NAVIGATE_TAB")
+        self.assertEqual(seen_commands[1][0], "CAPTURE_TAB")
+        self.assertEqual(seen_commands[1][1].get("tabId"), 777)
+        self.assertTrue(seen_commands[1][1].get("requireNotebook"))
+        self.assertEqual(self.bridge._automation_tab_id, 777)
+        if os.path.exists(out_file):
+            os.remove(out_file)
+
 
 if __name__ == "__main__":
     unittest.main()

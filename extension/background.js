@@ -22,10 +22,19 @@ chrome.storage.local.get(['bridgePort', 'detectedUser'], (result) => {
   startBridgeLoops();
 });
 
-// Create periodic alarm to prevent Service Worker termination during test runs
+// Create periodic alarm and event wakeups so MV3 Service Worker stays connected
 chrome.alarms.create('bridgeKeepAlive', { periodInMinutes: 0.5 });
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === 'bridgeKeepAlive') {
+    sendHeartbeat();
+    pollCommand();
+  }
+});
+
+chrome.runtime.onStartup.addListener(() => startBridgeLoops());
+chrome.runtime.onInstalled.addListener(() => startBridgeLoops());
+chrome.tabs.onActivated.addListener(() => {
+  if (!isConnected) {
     sendHeartbeat();
     pollCommand();
   }
@@ -289,17 +298,44 @@ async function handleCaptureTab(params) {
 }
 
 /**
- * Navigate tab to target URL and wait for load
+ * Navigate tab to target URL in the user's logged-in Chrome browser and wait for render
  */
 async function handleNavigateTab(params) {
-  const { url, tabId, waitSec = 5 } = params;
+  const { url, tabId, waitSec = 5, openNewTab = false } = params;
   if (!url) throw new Error("Missing URL for NAVIGATE_TAB");
 
-  let targetTabId = tabId;
+  const targetSlug = url.replace(/\/+$/, "").split("/").pop().toLowerCase();
+  const tabs = await getKaggleTabs();
+
+  // 1. Reuse an already-open tab displaying the exact target notebook (without reloading)
+  const alreadyOpen = tabs.find(t => t.url && t.url.toLowerCase().includes(`/code/`) && t.url.toLowerCase().includes(targetSlug));
+  if (alreadyOpen) {
+    await chrome.windows.update(alreadyOpen.windowId, { focused: true });
+    await chrome.tabs.update(alreadyOpen.id, { active: true });
+    await new Promise(r => setTimeout(r, 1200));
+    const freshTab = await chrome.tabs.get(alreadyOpen.id);
+    return {
+      tabId: freshTab.id,
+      url: freshTab.url,
+      title: freshTab.title,
+      reused: true
+    };
+  }
+
+  let targetTabId = tabId || null;
+  if (targetTabId) {
+    try {
+      await chrome.tabs.get(targetTabId);
+    } catch (_) {
+      targetTabId = null;
+    }
+  }
+
   if (!targetTabId) {
-    const tabs = await getKaggleTabs();
-    if (tabs.length > 0) {
-      targetTabId = tabs[0].id;
+    // Only reuse an existing Kaggle tab if openNewTab is false AND it's not a user's personal profile page
+    const reusableCodeTab = !openNewTab ? tabs.find(t => t.url && t.url.includes('/code/') && !t.url.includes('/edit')) : null;
+    if (reusableCodeTab) {
+      targetTabId = reusableCodeTab.id;
     } else {
       const newTab = await chrome.tabs.create({ url: url, active: true });
       targetTabId = newTab.id;
@@ -310,22 +346,31 @@ async function handleNavigateTab(params) {
 
   // Wait for tab load complete
   await new Promise((resolve) => {
-    const timeout = setTimeout(() => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
       chrome.tabs.onUpdated.removeListener(listener);
+      clearTimeout(timeout);
       resolve();
-    }, (waitSec + 5) * 1000);
+    };
+
+    const timeout = setTimeout(finish, (waitSec + 7) * 1000);
 
     function listener(id, changeInfo) {
       if (id === targetTabId && changeInfo.status === "complete") {
-        clearTimeout(timeout);
-        chrome.tabs.onUpdated.removeListener(listener);
-        setTimeout(resolve, waitSec * 1000); // extra wait for dynamic JS render
+        setTimeout(finish, waitSec * 1000); // allow Kaggle React notebook cells to hydrate
       }
     }
     chrome.tabs.onUpdated.addListener(listener);
   });
 
   const updatedTab = await chrome.tabs.get(targetTabId);
+  try {
+    await chrome.windows.update(updatedTab.windowId, { focused: true });
+    await chrome.tabs.update(updatedTab.id, { active: true });
+  } catch (_) {}
+
   return {
     tabId: updatedTab.id,
     url: updatedTab.url,

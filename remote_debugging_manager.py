@@ -87,20 +87,44 @@ class RemoteDebuggingManager:
         temp_udd = os.path.join(os.environ.get("TEMP", "."), f"chrome_rd_{self.port}")
         os.makedirs(temp_udd, exist_ok=True)
 
-        cmd = [
-            chrome_exe,
-            f"--remote-debugging-port={self.port}",
-            f"--user-data-dir={temp_udd}",
-            "--no-first-run",
-            "--no-default-browser-check",
-            "--disable-popup-blocking",
-            "--force-device-scale-factor=2",
-            "--window-size=1400,1000",
-        ]
+        # Prefer the real Chrome profile ONLY when no other Chrome holds the User Data lock
+        lock_candidates = [os.path.join(udd, name) for name in ("lockfile", "SingletonLock")] if udd else []
+        profile_locked = any(os.path.exists(p) for p in lock_candidates)
+
+        if udd and os.path.exists(udd) and not profile_locked:
+            target_udd = udd
+            cmd = [
+                chrome_exe,
+                f"--remote-debugging-port={self.port}",
+                f"--user-data-dir={target_udd}",
+                "--no-first-run",
+                "--no-default-browser-check",
+                "--disable-popup-blocking",
+                "--force-device-scale-factor=2",
+                "--window-size=1400,1000",
+            ]
+            if self.profile_folder:
+                cmd.append(f"--profile-directory={self.profile_folder}")
+            logger.info(f"Launching Chrome CDP using authenticated profile [{self.profile_folder or 'Default'}] on port {self.port}...")
+        else:
+            if profile_locked:
+                logger.warning(
+                    "Active Chrome instance owns profile lock without Remote Debugging port; "
+                    "using isolated CDP session (use Extension Bridge for logged-in captures)."
+                )
+            cmd = [
+                chrome_exe,
+                f"--remote-debugging-port={self.port}",
+                f"--user-data-dir={temp_udd}",
+                "--no-first-run",
+                "--no-default-browser-check",
+                "--disable-popup-blocking",
+                "--force-device-scale-factor=2",
+                "--window-size=1400,1000",
+            ]
         if self.headless:
             cmd.append("--headless=new")
 
-        logger.info(f"Launching Chrome with Remote Debugging on port {self.port}...")
         self.process = subprocess.Popen(cmd)
         time.sleep(2.5)
 

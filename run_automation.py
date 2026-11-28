@@ -212,30 +212,51 @@ def render_all_chrome_screenshots(
 
     ref_links = ChromeProfileManager.get_reference_notebook_links()
 
-    # Priority 1: Direct Chrome Extension Bridge (match actual Kaggle notebook slug, never fallback to profile)
-    if (capture_live_kaggle or use_bridge) and bridge and bridge.is_connected():
-        print("      -> [CHROME EXTENSION BRIDGE] Capturing live Kaggle notebook tabs directly via Chrome Extension...")
-        try:
-            tabs = bridge.list_kaggle_tabs()
-            logger.info(f"Extension Bridge has {len(tabs)} open Kaggle tabs available.")
-            for key, ref_url in ref_links.items():
-                ref_slug = ref_url.rstrip("/").split("/")[-1]
-                target_file = os.path.join(screenshot_dir, f"kaggle_{key}_live_chrome.png")
-                try:
-                    bridge.capture_tab(
-                        output_path=target_file,
-                        url_match=ref_slug,
-                        wait_ms=400,
-                        timeout=12.0,
-                        require_notebook=True,
-                    )
-                    if os.path.exists(target_file) and os.path.getsize(target_file) > 65000:
-                        chrome_shots[f"kaggle_{key}"] = target_file
-                        logger.info(f"[Extension Bridge] Successfully captured {key} ({ref_slug}) -> {target_file}")
-                except Exception as ex_cap:
-                    logger.debug(f"[Extension Bridge] No open tab matching '{ref_slug}' ({ex_cap}); will capture via CDP/Selenium.")
-        except Exception as e:
-            logger.warning(f"Chrome Extension Bridge capture notice: {e}")
+    # Priority 1: Direct Chrome Extension Bridge (capturing inside the user's REAL logged-in Chrome browser!)
+    if capture_live_kaggle and bridge:
+        if not bridge.is_connected():
+            bridge.wait_for_connection(timeout_sec=3.0)
+        if bridge.is_connected():
+            print("      -> [CHROME EXTENSION BRIDGE] Capturing LIVE logged-in Kaggle notebooks directly in Chrome...")
+            try:
+                tabs = bridge.list_kaggle_tabs()
+                logger.info(f"Extension Bridge connected ({len(tabs)} open Kaggle tabs).")
+                for key, ref_url in ref_links.items():
+                    ref_slug = ref_url.rstrip("/").split("/")[-1]
+                    target_file = os.path.join(screenshot_dir, f"kaggle_{key}_live_chrome.png")
+                    try:
+                        # 1) Reuse already-open matching notebook tab if present
+                        bridge.capture_tab(
+                            output_path=target_file,
+                            url_match=ref_slug,
+                            wait_ms=400,
+                            timeout=10.0,
+                            require_notebook=True,
+                        )
+                        if os.path.exists(target_file) and os.path.getsize(target_file) > 65000:
+                            chrome_shots[f"kaggle_{key}"] = target_file
+                            logger.info(f"[Extension Bridge] Captured open logged-in tab {key} ({ref_slug}) -> {target_file}")
+                            continue
+                    except Exception:
+                        pass
+
+                    # 2) Navigate dedicated tab inside the logged-in Chrome browser and capture
+                    try:
+                        bridge.navigate_and_capture(
+                            url=ref_url,
+                            output_path=target_file,
+                            wait_sec=5,
+                            timeout=40.0,
+                            open_new_tab=True,
+                            require_notebook=True,
+                        )
+                        if os.path.exists(target_file) and os.path.getsize(target_file) > 65000:
+                            chrome_shots[f"kaggle_{key}"] = target_file
+                            print(f"      ✓ Captured LOGGED-IN Chrome notebook screenshot ({key}): {os.path.basename(target_file)}")
+                    except Exception as ex_nav:
+                        logger.warning(f"[Extension Bridge] Navigate/capture failed for {ref_url}: {ex_nav}")
+            except Exception as e:
+                logger.warning(f"Chrome Extension Bridge capture notice: {e}")
 
     # Priority 2: Remote Debugging (CDP) for live reference notebook capture if not already captured
     if (capture_live_kaggle or use_remote_debugging) and len([k for k in ref_links if f"kaggle_{k}" not in chrome_shots]) > 0:
@@ -1125,7 +1146,7 @@ def main():
         remote_port=args.remote_port,
         author=current_author,
         bridge=bridge,
-        use_bridge=is_bridge_connected,
+        use_bridge=bool(bridge and (is_bridge_connected or bridge.is_connected())),
     )
     chrome_shots.update(extra_shots)
     print(f"      ✓ Captured {len(chrome_shots)} authentic Chrome screenshots")

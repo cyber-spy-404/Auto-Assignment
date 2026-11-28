@@ -95,8 +95,18 @@ class ChromeProfileManager:
             return (udd or "", "Default", {"folder": "Default", "name": "Default", "email": ""})
 
         if identifier:
-            id_lower = identifier.strip().lower()
-            # Match by folder, name, or email
+            id_clean = identifier.strip()
+            id_lower = id_clean.lower()
+            # Pass 1: Exact case match (disambiguates e.g. 'ASWIF' vs 'Aswif')
+            for p in profiles:
+                if (
+                    p["folder"] == id_clean
+                    or p["name"] == id_clean
+                    or p["email"] == id_clean
+                ):
+                    logger.info(f"Matched Chrome Profile (exact): [{p['folder']}] '{p['name']}' ({p['email']})")
+                    return (udd, p["folder"], p)
+            # Pass 2: Case-insensitive match by folder, name, or email
             for p in profiles:
                 if (
                     p["folder"].lower() == id_lower

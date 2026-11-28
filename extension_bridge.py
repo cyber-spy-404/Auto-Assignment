@@ -255,6 +255,7 @@ class ExtensionBridge:
         self.port = port
         self.server: Optional[ThreadingHTTPServer] = None
         self.server_thread: Optional[threading.Thread] = None
+        self._automation_tab_id: Optional[int] = None
 
     def start(self):
         """Start the background HTTP server thread."""
@@ -369,21 +370,37 @@ class ExtensionBridge:
         output_path: str,
         wait_sec: int = 5,
         tab_id: Optional[int] = None,
-        timeout: float = 35.0
+        timeout: float = 40.0,
+        open_new_tab: bool = False,
+        require_notebook: bool = True,
     ) -> str:
         """
-        Instruct extension to navigate to a target URL, wait for dynamic render,
-        and capture the resulting page.
+        Instruct extension to navigate to a target URL inside the logged-in Chrome browser,
+        wait for dynamic render, and capture the resulting page.
         """
-        logger.info(f"Navigating Chrome tab to {url}...")
-        self.send_command("NAVIGATE_TAB", {
+        target_tid = tab_id if tab_id is not None else self._automation_tab_id
+        logger.info(f"Navigating logged-in Chrome tab to {url}...")
+        nav_data = self.send_command("NAVIGATE_TAB", {
             "url": url,
-            "tabId": tab_id,
-            "waitSec": wait_sec
+            "tabId": target_tid,
+            "waitSec": wait_sec,
+            "openNewTab": open_new_tab if target_tid is None else False,
         }, timeout=timeout)
 
-        time.sleep(1.0)
-        return self.capture_tab(output_path=output_path, tab_id=tab_id, wait_ms=500, timeout=timeout)
+        nav_tid = nav_data.get("tabId") if isinstance(nav_data, dict) else None
+        if nav_tid:
+            self._automation_tab_id = nav_tid
+
+        time.sleep(0.8)
+        slug = url.rstrip("/").split("/")[-1]
+        return self.capture_tab(
+            output_path=output_path,
+            tab_id=nav_tid or target_tid,
+            url_match=slug if not (nav_tid or target_tid) else None,
+            wait_ms=500,
+            timeout=timeout,
+            require_notebook=require_notebook,
+        )
 
     def detect_kaggle_user(self, tab_id: Optional[int] = None, timeout: float = 12.0) -> Dict[str, Any]:
         """Detect the authenticated Kaggle user in the browser."""
