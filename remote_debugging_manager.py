@@ -291,19 +291,29 @@ class KaggleNotebookAutomator:
                 print(f"      -> Executing 'Copy & Edit' on original reference notebook...")
                 copy_elements = driver.find_elements(
                     By.XPATH,
-                    "//a[contains(., 'Copy & Edit') and contains(@href, 'fork-version')] | "
-                    "//button[contains(., 'Copy & Edit') or contains(., 'Copy and Edit')] | "
-                    "//a[contains(., 'Copy & Edit')]",
+                    "//button[contains(translate(., 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'copy & edit') or contains(translate(., 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'copy and edit')] | "
+                    "//a[contains(translate(., 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'copy & edit') or contains(translate(., 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), 'copy and edit')] | "
+                    "//a[contains(@href, 'fork-version') or contains(@href, '/fork')] | "
+                    "//*[@data-testid='copy-edit-button' or @data-testid='fork-button']",
                 )
-                fork_href = None
                 if copy_elements:
-                    fork_href = copy_elements[0].get_attribute("href")
-                    if fork_href and "fork-version" in fork_href:
+                    target_btn = copy_elements[0]
+                    fork_href = target_btn.get_attribute("href")
+                    if fork_href and "fork" in fork_href:
                         driver.get(fork_href)
                     else:
-                        copy_elements[0].click()
+                        try:
+                            target_btn.click()
+                        except Exception:
+                            driver.execute_script("arguments[0].dispatchEvent(new MouseEvent('click', {bubbles:true, cancelable:true}));", target_btn)
                     logger.info("Triggered 'Copy & Edit' on original notebook...")
-                    time.sleep(7)
+                else:
+                    # Direct editor fork URL fallback
+                    direct_fork = ref_url.rstrip("/") + "/edit"
+                    logger.info(f"Direct fork navigation: {direct_fork}")
+                    driver.get(direct_fork)
+
+                time.sleep(7)
 
                     # Check if /edit session loaded
                     current_url = driver.current_url

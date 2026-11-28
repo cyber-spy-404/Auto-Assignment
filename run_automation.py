@@ -14,6 +14,7 @@ Usage:
 import os
 import sys
 import time
+import base64
 import argparse
 import logging
 from typing import Dict, Any, Optional
@@ -132,6 +133,7 @@ def parse_arguments() -> argparse.Namespace:
     )
     parser.add_argument(
         "--auto-fork-rename",
+        "--fork",
         action="store_true",
         help="Automate forking reference notebooks on Kaggle, renaming to own versions, and capturing links",
     )
@@ -635,25 +637,47 @@ def main():
     os.makedirs(chrome_shots_dir, exist_ok=True)
 
     # -----------------------------------------------------------------------
-    # Optional: Auto-Fork & Rename Notebooks on Kaggle via Remote Debugging
+    # Step 0.8: Auto-Fork & Rename Notebooks on Kaggle in Browser
     # -----------------------------------------------------------------------
     extra_shots = {}
     if args.auto_fork_rename:
-        print("\n[REMOTE DEBUGGING] Launching Kaggle Notebook Automator (Copy & Edit Original)...")
-        try:
-            with RemoteDebuggingManager(port=args.remote_port, user_data_dir=udd, profile_folder=profile_folder, headless=True) as rd:
-                automator = KaggleNotebookAutomator(rd, username=detected_user)
-                fork_results = automator.auto_fork_and_rename_all(output_dir=chrome_shots_dir)
+        # Priority 1: Direct Chrome Extension Bridge (in user's active, authenticated Chrome browser!)
+        if is_bridge_connected and bridge:
+            print("\n[CHROME EXTENSION] Automating 'Copy & Edit' and Renaming across all reference notebooks in browser...")
+            try:
+                fork_results = bridge.fork_and_rename_all(timeout=90.0)
                 for k, v in fork_results.items():
-                    if v.get("url"):
-                        kaggle_links[k] = v["url"]
-                    if v.get("screenshot"):
-                        extra_shots[f"kaggle_{k}"] = v["screenshot"]
-                    if v.get("edit_screenshot"):
-                        extra_shots[f"kaggle_{k}_edit"] = v["edit_screenshot"]
-                print(f"      ✓ Processed {len(fork_results)} assignment notebook versions via Remote Debugging!")
-        except Exception as e:
-            logger.warning(f"Auto-fork & rename notice: {e}")
+                    if v.get("editUrl"):
+                        kaggle_links[k] = v["editUrl"]
+                        print(f"      ✓ {k}: {v['editUrl']}")
+                    if v.get("screenshot") and v["screenshot"].startswith("data:image/"):
+                        b64_data = v["screenshot"].split(",", 1)[-1]
+                        shot_file = os.path.join(chrome_shots_dir, f"kaggle_{k}_edit_chrome.png")
+                        with open(shot_file, "wb") as sf:
+                            sf.write(base64.b64decode(b64_data))
+                        extra_shots[f"kaggle_{k}"] = shot_file
+                        extra_shots[f"kaggle_{k}_edit"] = shot_file
+                print(f"      ✓ Successfully copied, edited, and renamed {len(fork_results)} assignment notebooks directly in Chrome!")
+            except Exception as e:
+                logger.warning(f"Chrome Extension fork & rename notice: {e}")
+
+        # Priority 2: Chrome Remote Debugging (CDP)
+        else:
+            print("\n[REMOTE DEBUGGING] Launching Kaggle Notebook Automator (Copy & Edit Original)...")
+            try:
+                with RemoteDebuggingManager(port=args.remote_port, user_data_dir=udd, profile_folder=profile_folder, headless=False) as rd:
+                    automator = KaggleNotebookAutomator(rd, username=detected_user)
+                    fork_results = automator.auto_fork_and_rename_all(output_dir=chrome_shots_dir)
+                    for k, v in fork_results.items():
+                        if v.get("url"):
+                            kaggle_links[k] = v["url"]
+                        if v.get("screenshot"):
+                            extra_shots[f"kaggle_{k}"] = v["screenshot"]
+                        if v.get("edit_screenshot"):
+                            extra_shots[f"kaggle_{k}_edit"] = v["edit_screenshot"]
+                    print(f"      ✓ Processed {len(fork_results)} assignment notebook versions via Remote Debugging!")
+            except Exception as e:
+                logger.warning(f"Auto-fork & rename notice: {e}")
 
     # -----------------------------------------------------------------------
     # Step 1: Data Acquisition & Preprocessing

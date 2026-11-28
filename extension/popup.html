@@ -63,6 +63,26 @@
     </div>
   </section>
 
+  <!-- Copy & Edit Notebook Automation Section -->
+  <section class="card" aria-labelledby="forkAutomationTitle">
+    <div class="card-title" id="forkAutomationTitle">
+      <span>Kaggle Notebook Fork & Edit</span>
+      <span class="metric-pill" style="background: rgba(14, 165, 233, 0.15); color: #0284c7;">AUTOMATOR</span>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 8px; margin-top: 8px;">
+      <button id="forkAllBtn" class="btn btn-primary btn-full" style="background: linear-gradient(135deg, #0284c7, #2563eb); font-weight: 600;" aria-label="Copy and Edit All Assignments">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+        Copy & Edit All 3 Assignments
+      </button>
+      <button id="forkActiveBtn" class="btn btn-secondary btn-full" aria-label="Copy and Edit Current Notebook">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+        Copy & Edit Active Notebook
+      </button>
+    </div>
+    <div id="forkLogBox" style="display: none; margin-top: 10px; padding: 8px; border-radius: 6px; background: rgba(0,0,0,0.04); font-size: 11px; font-family: monospace; max-height: 90px; overflow-y: auto; color: #334155;">
+    </div>
+  </section>
+
   <!-- Interactive Controls -->
   <div class="button-grid">
     <button id="captureActiveBtn" class="btn btn-primary" aria-label="Capture Visible Tab">

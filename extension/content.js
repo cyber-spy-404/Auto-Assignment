@@ -19,9 +19,14 @@
         sendResponse(clickCopyAndEdit());
         break;
 
+      case "RENAME_NOTEBOOK":
+        sendResponse(renameNotebookTitle(message.title));
+        break;
+
       default:
         sendResponse({ error: `Unknown content action: ${message.action}` });
     }
+    return true;
   });
 
   const SYSTEM_SLUGS = [
@@ -194,49 +199,83 @@
   }
 
   /**
-   * Find and click the "Copy & Edit" button
+   * Find and click the "Copy & Edit" button with multi-selector fallback
    */
   function clickCopyAndEdit() {
     try {
-      // Find Copy & Edit button by text or data attribute
-      const buttons = Array.from(document.querySelectorAll('button, a, div[role="button"]'));
-      let forkBtn = buttons.find(b => {
-        const txt = (b.textContent || '').trim().toLowerCase();
-        return txt.includes('copy & edit') || txt.includes('copy and edit') || txt.includes('fork');
-      });
-
-      if (!forkBtn) {
-        forkBtn = document.querySelector('[data-testid*="copy-edit"], [data-testid*="fork-button"], a[href*="/fork"]');
-      }
-
-      if (forkBtn) {
-        forkBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        forkBtn.click();
-        return {
-          success: true,
-          action: "clicked_button",
-          message: "Triggered 'Copy & Edit' button click."
-        };
-      }
-
-      // If button not found, check if already in /edit mode
-      if (window.location.pathname.includes('/edit')) {
+      // 1. Check if already in the editor session
+      if (window.location.pathname.includes('/edit') || window.location.href.includes('/edit')) {
         return {
           success: true,
           action: "already_in_editor",
+          currentUrl: window.location.href,
           message: "Already in active Kaggle notebook editor."
         };
       }
 
-      // Fallback: construct fork-version URL if slug present
-      const match = window.location.pathname.match(/\/([^\/]+)\/([^\/]+)/);
-      if (match && match[1] && match[2]) {
-        const forkUrl = `https://www.kaggle.com/kernels/fork-version/${match[2]}`;
+      // 2. Comprehensive selector search for Copy & Edit button
+      const allButtons = Array.from(document.querySelectorAll('button, a, div[role="button"], span[role="button"]'));
+      let forkBtn = allButtons.find(b => {
+        const text = (b.textContent || '').trim().toLowerCase();
+        const aria = (b.getAttribute('aria-label') || '').trim().toLowerCase();
+        return (
+          text.includes('copy & edit') ||
+          text.includes('copy and edit') ||
+          aria.includes('copy & edit') ||
+          aria.includes('copy and edit') ||
+          (text.includes('copy') && text.includes('edit'))
+        );
+      });
+
+      if (!forkBtn) {
+        forkBtn = document.querySelector(
+          '[data-testid*="copy-edit" i], [data-testid*="fork" i], ' +
+          'a[href*="/fork" i], a[href*="fork-version" i], ' +
+          'button[aria-label*="Copy" i]'
+        );
+      }
+
+      if (forkBtn) {
+        forkBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        forkBtn.focus();
+        forkBtn.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, view: window }));
+        forkBtn.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, view: window }));
+        forkBtn.click();
+        forkBtn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
+
         return {
           success: true,
-          action: "fork_url_suggested",
+          action: "clicked_button",
+          btnText: (forkBtn.textContent || '').trim(),
+          message: "Triggered 'Copy & Edit' button click."
+        };
+      }
+
+      // 3. Fallback: Check if an action menu / overflow menu exists
+      const moreBtn = document.querySelector('button[aria-label*="More" i], button[aria-label*="Actions" i], [data-testid="overflow-menu"]');
+      if (moreBtn) {
+        moreBtn.click();
+        const menuCopyBtn = Array.from(document.querySelectorAll('div[role="menuitem"], li, button')).find(el => {
+          const t = (el.textContent || '').toLowerCase();
+          return t.includes('copy & edit') || t.includes('copy');
+        });
+        if (menuCopyBtn) {
+          menuCopyBtn.click();
+          return { success: true, action: "clicked_menu_item", message: "Clicked Copy & Edit in overflow menu." };
+        }
+      }
+
+      // 4. Fallback: navigate directly to fork URL
+      const pathParts = window.location.pathname.split('/').filter(Boolean);
+      if (pathParts.length >= 2 && pathParts[0] === 'code') {
+        const slug = pathParts[2] || pathParts[1];
+        const forkUrl = `https://www.kaggle.com/code/${pathParts[1]}/${slug}/edit`;
+        window.location.href = forkUrl;
+        return {
+          success: true,
+          action: "navigated_direct",
           forkUrl: forkUrl,
-          message: `Direct fork URL available: ${forkUrl}`
+          message: `Navigating directly to editor fork URL: ${forkUrl}`
         };
       }
 
@@ -245,10 +284,62 @@
         message: "Could not locate 'Copy & Edit' button on current page."
       };
     } catch (e) {
+      return { success: false, error: e.message };
+    }
+  }
+
+  /**
+   * Rename the notebook title inside the active /edit session
+   */
+  function renameNotebookTitle(newTitle) {
+    if (!newTitle) return { success: false, message: "Missing new title" };
+
+    try {
+      // Find title input in Kaggle notebook editor
+      const titleInputs = Array.from(document.querySelectorAll(
+        'input[aria-label*="Title" i], input[placeholder*="Title" i], ' +
+        'input[data-testid*="title" i], input.sc-bczRLJ, ' +
+        'header input[type="text"], nav input[type="text"]'
+      ));
+
+      let targetInput = titleInputs.find(inp => !inp.placeholder.toLowerCase().includes('search'));
+
+      if (!targetInput) {
+        // Fallback: look for title heading element that might need to be clicked to edit
+        const titleHeading = document.querySelector('h1[data-testid*="title" i], div[data-testid*="notebook-title" i], span[data-testid*="title" i]');
+        if (titleHeading) {
+          titleHeading.click();
+          targetInput = document.querySelector('input[type="text"]:focus, header input[type="text"]');
+        }
+      }
+
+      if (targetInput) {
+        targetInput.focus();
+        targetInput.value = newTitle;
+        // Dispatch synthetic events so React updates its state
+        targetInput.dispatchEvent(new Event('input', { bubbles: true }));
+        targetInput.dispatchEvent(new Event('change', { bubbles: true }));
+        // Press Enter and Blur to commit rename
+        targetInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true }));
+        targetInput.dispatchEvent(new Event('blur', { bubbles: true }));
+
+        return {
+          success: true,
+          action: "renamed_title",
+          newTitle: newTitle,
+          notebookUrl: window.location.href,
+          message: `Successfully renamed notebook title to: '${newTitle}'`
+        };
+      }
+
       return {
         success: false,
-        error: e.message
+        action: "input_not_found",
+        currentUrl: window.location.href,
+        message: "Editor input element for title not located."
       };
+    } catch (e) {
+      return { success: false, error: e.message };
     }
   }
 })();

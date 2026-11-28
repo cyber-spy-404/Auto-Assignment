@@ -171,6 +171,11 @@ async function executeCommand(task) {
         break;
       }
 
+      case "FORK_AND_RENAME_ALL": {
+        result = await handleForkAndRenameAll(params);
+        break;
+      }
+
       default:
         throw new Error(`Unknown command: ${command}`);
     }
@@ -378,6 +383,107 @@ async function handleDetectUser(params) {
   return { isLoggedIn: false, error: "No authenticated Kaggle session found in open tabs" };
 }
 
+const ASSIGNMENTS_CONFIG = [
+  {
+    key: "a1_main",
+    title: "Assignment 1 - Multi-Channel Advertising OLS Regression & Stanford Citations Analysis",
+    refUrl: "https://www.kaggle.com/code/saptarsi/citations-analysis",
+    slug: "assignment-1-citations-analysis-regression"
+  },
+  {
+    key: "a2_main",
+    title: "Assignment 2 - Decision Tree Classifier, Bagging & Random Forest Ensembles",
+    refUrl: "https://www.kaggle.com/code/saptarsi/decision-tree-sg",
+    slug: "assignment-2-decision-tree-random-forest"
+  },
+  {
+    key: "a3_main",
+    title: "Assignment 3 - AdaBoost, Gradient Boosting & Soft Voting Classifiers",
+    refUrl: "https://www.kaggle.com/code/saptarsi/voting-classifiers",
+    slug: "assignment-3-boosting-voting-classifiers"
+  }
+];
+
+/**
+ * Executes 'Copy & Edit' on each reference notebook, waits for editor, renames title, and captures screenshot.
+ */
+async function handleForkAndRenameAll(params = {}) {
+  const assignments = params.assignments || ASSIGNMENTS_CONFIG;
+  const results = {};
+
+  for (const item of assignments) {
+    console.log(`[Bridge] Processing 'Copy & Edit' for ${item.key}: ${item.title}`);
+    
+    // 1. Get or create Kaggle tab in active window
+    const tabs = await getKaggleTabs();
+    let targetTab = tabs.find(t => t.active) || tabs[0];
+    if (!targetTab) {
+      targetTab = await chrome.tabs.create({ url: item.refUrl, active: true });
+    } else {
+      await chrome.tabs.update(targetTab.id, { url: item.refUrl, active: true });
+    }
+
+    // 2. Wait for reference page to stabilize
+    await new Promise(r => setTimeout(r, 4500));
+
+    // 3. Dispatch 'CLICK_COPY_EDIT' to content script
+    let forkRes = null;
+    try {
+      forkRes = await chrome.tabs.sendMessage(targetTab.id, { action: "CLICK_COPY_EDIT" });
+    } catch (_) {
+      try {
+        await chrome.scripting.executeScript({ target: { tabId: targetTab.id }, files: ["content.js"] });
+        forkRes = await chrome.tabs.sendMessage(targetTab.id, { action: "CLICK_COPY_EDIT" });
+      } catch (_) {}
+    }
+
+    // 4. Wait for redirect into Kaggle editor (/edit session)
+    let inEditor = false;
+    let editUrl = "";
+    for (let i = 0; i < 15; i++) {
+      await new Promise(r => setTimeout(r, 1000));
+      try {
+        const curTab = await chrome.tabs.get(targetTab.id);
+        if (curTab.url && (curTab.url.includes('/edit') || curTab.url.includes('scratchpad'))) {
+          inEditor = true;
+          editUrl = curTab.url;
+          break;
+        }
+      } catch (_) {}
+    }
+
+    // 5. Once in editor, execute title rename
+    let renameRes = null;
+    if (inEditor) {
+      await new Promise(r => setTimeout(r, 2500)); // Allow editor UI to hydrate
+      try {
+        await chrome.scripting.executeScript({ target: { tabId: targetTab.id }, files: ["content.js"] });
+        renameRes = await chrome.tabs.sendMessage(targetTab.id, { action: "RENAME_NOTEBOOK", title: item.title });
+      } catch (_) {}
+      await new Promise(r => setTimeout(r, 1500)); // Allow title auto-save
+    }
+
+    // 6. Capture live editor screenshot
+    let shotData = null;
+    try {
+      shotData = await handleCaptureTab({ tabId: targetTab.id, activate: true });
+    } catch (_) {}
+
+    results[item.key] = {
+      key: item.key,
+      refUrl: item.refUrl,
+      title: item.title,
+      editUrl: editUrl || (targetTab ? targetTab.url : ""),
+      inEditor: inEditor,
+      forkResult: forkRes,
+      renameResult: renameRes,
+      screenshot: shotData ? shotData.dataUrl : null
+    };
+  }
+
+  return results;
+}
+
 /**
  * Trigger Kaggle "Copy & Edit" action
  */
@@ -404,6 +510,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         tabs: tabs,
         cachedUser: cachedUser
       });
+    });
+    return true; // asynchronous sendResponse
+  }
+
+  if (message.action === "TRIGGER_FORK_ALL") {
+    handleForkAndRenameAll(message.params || {}).then(results => {
+      sendResponse({ success: true, results: results });
+    }).catch(err => {
+      sendResponse({ success: false, error: err.message });
     });
     return true; // asynchronous sendResponse
   }

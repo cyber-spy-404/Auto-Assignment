@@ -141,6 +141,63 @@ class TestExtensionBridge(unittest.TestCase):
         if os.path.exists(out_file):
             os.remove(out_file)
 
+    def test_04_fork_and_rename_all_flow(self):
+        # Simulator for FORK_AND_RENAME_ALL
+        def fork_simulator():
+            poll_url = f"http://{TEST_HOST}:{TEST_PORT}/poll"
+            resp_url = f"http://{TEST_HOST}:{TEST_PORT}/response"
+            for _ in range(15):
+                time.sleep(0.15)
+                try:
+                    with urllib.request.urlopen(poll_url, timeout=2) as r:
+                        task = json.loads(r.read().decode("utf-8"))
+                        if task.get("command") == "FORK_AND_RENAME_ALL":
+                            cmd_id = task.get("id")
+                            mock_results = {
+                                "a1_main": {
+                                    "key": "a1_main",
+                                    "refUrl": "https://www.kaggle.com/code/saptarsi/citations-analysis",
+                                    "title": "Assignment 1 - Multi-Channel Advertising",
+                                    "editUrl": "https://www.kaggle.com/code/jagannathbarman/assignment-1-multi-channel/edit",
+                                    "inEditor": True,
+                                    "screenshot": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+                                },
+                                "a2_main": {
+                                    "key": "a2_main",
+                                    "refUrl": "https://www.kaggle.com/code/saptarsi/decision-tree-sg",
+                                    "title": "Assignment 2 - Decision Tree Classifier",
+                                    "editUrl": "https://www.kaggle.com/code/jagannathbarman/assignment-2-decision-tree/edit",
+                                    "inEditor": True,
+                                    "screenshot": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+                                }
+                            }
+                            res_payload = {
+                                "id": cmd_id,
+                                "command": "FORK_AND_RENAME_ALL",
+                                "status": "success",
+                                "data": mock_results
+                            }
+                            req = urllib.request.Request(
+                                resp_url,
+                                data=json.dumps(res_payload).encode("utf-8"),
+                                headers={"Content-Type": "application/json"},
+                                method="POST"
+                            )
+                            with urllib.request.urlopen(req, timeout=2):
+                                pass
+                            break
+                except Exception:
+                    pass
+
+        t = threading.Thread(target=fork_simulator, daemon=True)
+        t.start()
+
+        results = self.bridge.fork_and_rename_all(timeout=6.0)
+        self.assertIn("a1_main", results)
+        self.assertIn("a2_main", results)
+        self.assertTrue(results["a1_main"]["inEditor"])
+        self.assertIn("/edit", results["a1_main"]["editUrl"])
+
 
 if __name__ == "__main__":
     unittest.main()

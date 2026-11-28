@@ -229,6 +229,65 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
+  // Handle Copy & Edit All Assignments
+  const forkAllBtn = document.getElementById('forkAllBtn');
+  const forkActiveBtn = document.getElementById('forkActiveBtn');
+  const forkLogBox = document.getElementById('forkLogBox');
+
+  function logFork(msg) {
+    if (forkLogBox) {
+      forkLogBox.style.display = "block";
+      const line = document.createElement('div');
+      line.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+      forkLogBox.appendChild(line);
+      forkLogBox.scrollTop = forkLogBox.scrollHeight;
+    }
+  }
+
+  if (forkAllBtn) {
+    forkAllBtn.addEventListener('click', () => {
+      forkAllBtn.disabled = true;
+      forkAllBtn.textContent = "Processing Assignments in Chrome...";
+      logFork("Starting Copy & Edit for all 3 reference notebooks...");
+
+      chrome.runtime.sendMessage({ action: "TRIGGER_FORK_ALL" }, (res) => {
+        forkAllBtn.disabled = false;
+        forkAllBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg> Copy & Edit All 3 Assignments`;
+
+        if (res && res.success) {
+          logFork("✓ All assignments processed successfully in browser!");
+          alert("All 3 assignment notebooks have been Copied & Edited in the browser with renamed titles!");
+        } else {
+          logFork("Notice: " + (res ? res.error : "Failed"));
+        }
+      });
+    });
+  }
+
+  if (forkActiveBtn) {
+    forkActiveBtn.addEventListener('click', () => {
+      forkActiveBtn.disabled = true;
+      forkActiveBtn.textContent = "Triggering Copy & Edit...";
+      const targetTab = currentTabs.find(t => selectedTabId ? t.id === selectedTabId : t.active) || currentTabs[0];
+      if (!targetTab) {
+        alert("No active Kaggle tab found. Please open kaggle.com first.");
+        forkActiveBtn.disabled = false;
+        forkActiveBtn.textContent = "Copy & Edit Active Notebook";
+        return;
+      }
+
+      chrome.tabs.sendMessage(targetTab.id, { action: "CLICK_COPY_EDIT" }, (res) => {
+        forkActiveBtn.disabled = false;
+        forkActiveBtn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg> Copy & Edit Active Notebook`;
+        if (res && res.success) {
+          alert("Copy & Edit triggered on active notebook! Redirecting to editor...");
+        } else {
+          alert("Notice: " + (res ? res.message || res.error : "Could not trigger Copy & Edit"));
+        }
+      });
+    });
+  }
+
   // Copy Data URL
   copyDataUrlBtn.addEventListener('click', () => {
     if (!lastCapturedDataUrl) return;

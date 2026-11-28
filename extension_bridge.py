@@ -346,6 +346,11 @@ class ExtensionBridge:
         """Trigger 'Copy & Edit' on the active Kaggle notebook."""
         return self.send_command("FORK_NOTEBOOK", {"tabId": tab_id}, timeout=timeout)
 
+    def fork_and_rename_all(self, timeout: float = 90.0) -> Dict[str, Any]:
+        """Instruct the Chrome Extension to navigate each reference notebook in the browser, execute 'Copy & Edit', rename titles, and capture screenshots."""
+        logger.info("Instructing Chrome Extension to Copy & Edit all reference notebooks in browser...")
+        return self.send_command("FORK_AND_RENAME_ALL", {}, timeout=timeout)
+
 
 def main():
     parser = argparse.ArgumentParser(description="Auto-Assignment Kaggle Chrome Extension Bridge Server")
