@@ -617,7 +617,10 @@ def render_all_chrome_screenshots(
             cell_id=6,
             title="Assignment 2 (Task d) - First Three Levels of Splitting (export_text, max_depth=3)",
             code="print(export_text(dt_gini, feature_names=feature_cols, max_depth=3))\nprint(export_text(dt_entropy, feature_names=feature_cols, max_depth=3))",
-            output_html=f"<div class='text-output'>=== GINI IMPURITY (First 3 Levels) ===\n{g_txt}\n\n=== ENTROPY / INFO GAIN (First 3 Levels) ===\n{e_txt}</div>",
+            output_html=f"<div style='display:grid; grid-template-columns:1fr 1fr; gap:16px;'>"
+                        f"<div class='text-output'><b>=== GINI IMPURITY (First 3 Levels) ===</b>\n{g_txt}</div>"
+                        f"<div class='text-output'><b>=== ENTROPY / INFO GAIN (First 3 Levels) ===</b>\n{e_txt}</div>"
+                        f"</div>",
             filename="chrome_a2_tree_splits_text.png",
             author=author,
         )

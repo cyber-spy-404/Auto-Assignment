@@ -215,12 +215,14 @@ class ChromeScreenshotter:
   .text-output {{
     font-family: "Cascadia Code", "Consolas", monospace;
     font-size: 12px;
-    background: #0F172A;
-    color: #F8FAFC;
-    padding: 14px;
+    background: #F8FAFC;
+    color: #0F172A;
+    border: 1px solid #CBD5E1;
+    padding: 14px 16px;
     border-radius: 6px;
     white-space: pre-wrap;
     overflow-x: auto;
+    line-height: 1.45;
   }}
   .metric-badge {{
     display: inline-block;
@@ -257,16 +259,35 @@ class ChromeScreenshotter:
         driver.get(file_url)
         time.sleep(0.3)
 
-        try:
-            req_height = driver.execute_script("return Math.max(900, document.getElementById('target-cell').scrollHeight + 140);")
-            driver.set_window_size(1400, int(min(req_height, 4500)))
-            time.sleep(0.1)
-        except Exception:
-            pass
-
-        target_cell = driver.find_element(By.ID, "target-cell")
         target_img_path = os.path.join(self.output_dir, filename)
-        target_cell.screenshot(target_img_path)
+        captured_via_cdp = False
+        try:
+            rect = driver.execute_script(
+                "var el = document.getElementById('target-cell');"
+                "var r = el.getBoundingClientRect();"
+                "return {x: window.scrollX + r.left, y: window.scrollY + r.top, w: Math.ceil(r.width), h: Math.ceil(r.height)};"
+            )
+            cdp_res = driver.execute_cdp_cmd("Page.captureScreenshot", {
+                "format": "png",
+                "captureBeyondViewport": True,
+                "clip": {
+                    "x": rect["x"],
+                    "y": rect["y"],
+                    "width": rect["w"],
+                    "height": rect["h"],
+                    "scale": 1,
+                },
+            })
+            if cdp_res and cdp_res.get("data"):
+                with open(target_img_path, "wb") as img_f:
+                    img_f.write(base64.b64decode(cdp_res["data"]))
+                captured_via_cdp = True
+        except Exception as cdp_err:
+            logger.debug(f"CDP beyond-viewport capture fallback notice ({filename}): {cdp_err}")
+
+        if not captured_via_cdp:
+            target_cell = driver.find_element(By.ID, "target-cell")
+            target_cell.screenshot(target_img_path)
 
         try:
             os.remove(temp_html_path)
