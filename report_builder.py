@@ -422,6 +422,9 @@ class ReportBuilder:
             logger.warning(f"Image figure not found: {img_path}")
             return
 
+        # Strip any literal "[Chrome Screenshot]" tags or redundant brackets from caption
+        caption = caption.replace("[Chrome Screenshot] ", "").replace("[Chrome Screenshot]", "").strip()
+
         # Reject corrupt or 404 goose images (Kaggle's 404 page is <= 65KB)
         size = os.path.getsize(img_path)
         if size <= 65000:
@@ -546,11 +549,9 @@ class ReportBuilder:
         p_link.add_run("Public Student Submission: ").font.bold = True
         self._add_hyperlink(p_link, pub_a1, f"Assignment 1 - Public Version ({self.author_name})")
 
-        # Chrome browser views: Reference Notebook & Active Copy & Edit Session
+        # Chrome browser views: Reference Notebook
         if "kaggle_a1_main" in shots:
-            self.add_image_figure(shots["kaggle_a1_main"], "Figure 1.0a: [Chrome Screenshot] Reference Kaggle Notebook (Assignment 1 - Citations Analysis)", 6.2)
-        if "kaggle_a1_main_edit" in shots:
-            self.add_image_figure(shots["kaggle_a1_main_edit"], f"Figure 1.0b: [Chrome Screenshot] Active 'Copy & Edit' Kaggle Editor Session & Title Renaming ({self.author_name})", 6.2)
+            self.add_image_figure(shots["kaggle_a1_main"], "Figure 1.0: Reference Kaggle Notebook (Assignment 1 - Citations Analysis)", 6.2)
 
         self.add_h2("1. Multi-Channel Advertising Regression Model")
         self.add_p(
@@ -561,16 +562,16 @@ class ReportBuilder:
         adv = a1_data.get("advertising", {})
         fig_corr = shots.get("a1_corr", adv.get("fig_corr"))
         if fig_corr:
-            self.add_image_figure(fig_corr, "Figure 1.1: [Chrome Screenshot] Feature Correlation Matrix & Notebook Cell Execution", 6.2)
+            self.add_image_figure(fig_corr, "Figure 1.1: Feature Correlation Matrix & Notebook Cell Execution", 6.2)
 
         fig_pair = shots.get("a1_pairwise", adv.get("fig_pairwise"))
         if fig_pair:
-            self.add_image_figure(fig_pair, "Figure 1.2: [Chrome Screenshot] Pairwise Scatter Plots with OLS Fit and 95% Confidence Intervals", 6.2)
+            self.add_image_figure(fig_pair, "Figure 1.2: Pairwise Scatter Plots with OLS Fit and 95% Confidence Intervals", 6.2)
 
         # Chrome Screenshot of OLS Summary Table
         fig_ols_tbl = shots.get("a1_ols_table")
         if fig_ols_tbl:
-            self.add_image_figure(fig_ols_tbl, "Figure 1.3: [Chrome Screenshot] OLS Regression Coefficient Summary Table & Parameter Estimates", 6.2)
+            self.add_image_figure(fig_ols_tbl, "Figure 1.3: OLS Regression Coefficient Summary Table & Parameter Estimates", 6.2)
         else:
             # Fallback to docx native table
             multi = adv.get("multi_model", {})
@@ -600,7 +601,7 @@ class ReportBuilder:
 
         fig_diag = shots.get("a1_residuals", adv.get("fig_diagnostics"))
         if fig_diag:
-            self.add_image_figure(fig_diag, "Figure 1.4: [Chrome Screenshot] Four-Panel OLS Residual Diagnostic Suite", 6.2)
+            self.add_image_figure(fig_diag, "Figure 1.4: Four-Panel OLS Residual Diagnostic Suite", 6.2)
 
         self.add_h2("2. Stanford Citation Analysis & Global Research Distribution")
         cite = a1_data.get("citations", {})
@@ -612,11 +613,11 @@ class ReportBuilder:
 
         fig_countries = shots.get("a1_top_countries", cite.get("fig_top_countries"))
         if fig_countries:
-            self.add_image_figure(fig_countries, "Figure 1.5: [Chrome Screenshot] Top 20 Global Nations Ranked by Research Citation Volume", 6.2)
+            self.add_image_figure(fig_countries, "Figure 1.5: Top 20 Global Nations Ranked by Research Citation Volume", 6.2)
 
         fig_cite_reg = shots.get("a1_power_law", cite.get("fig_citation_reg"))
         if fig_cite_reg:
-            self.add_image_figure(fig_cite_reg, "Figure 1.6: [Chrome Screenshot] Citation vs h-index Log-Log Power Law Regression", 6.2)
+            self.add_image_figure(fig_cite_reg, "Figure 1.6: Citation vs h-index Log-Log Power Law Regression", 6.2)
 
     def build_assignment2_section(
         self,
@@ -651,27 +652,25 @@ class ReportBuilder:
         p_link.add_run("Public Student Submission: ").font.bold = True
         self._add_hyperlink(p_link, pub_a2, f"Assignment 2 - Public Version ({self.author_name})")
 
-        # Chrome browser views: Reference Notebook & Active Copy & Edit Session
+        # Chrome browser views: Reference Notebook
         if "kaggle_a2_main" in shots:
-            self.add_image_figure(shots["kaggle_a2_main"], "Figure 2.0a: [Chrome Screenshot] Reference Kaggle Notebook (Assignment 2 - Decision Tree SG)", 6.2)
-        if "kaggle_a2_main_edit" in shots:
-            self.add_image_figure(shots["kaggle_a2_main_edit"], f"Figure 2.0b: [Chrome Screenshot] Active 'Copy & Edit' Kaggle Editor Session & Title Renaming ({self.author_name})", 6.2)
+            self.add_image_figure(shots["kaggle_a2_main"], "Figure 2.0: Reference Kaggle Notebook (Assignment 2 - Decision Tree SG)", 6.2)
 
         self.add_h2("1. Decision Tree Classification & Hyperparameter Complexity")
         dt_res = a2_data.get("decision_tree", {})
         fig_bv = shots.get("a2_bias_variance", dt_res.get("fig_bias_variance"))
         if fig_bv:
-            self.add_image_figure(fig_bv, "Figure 2.1: [Chrome Screenshot] Model Complexity Curve (Bias-Variance Tradeoff across Tree Depths)", 6.2)
+            self.add_image_figure(fig_bv, "Figure 2.1: Model Complexity Curve (Bias-Variance Tradeoff across Tree Depths)", 6.2)
 
         fig_tree = shots.get("a2_tree_topology", dt_res.get("fig_tree_topology"))
         if fig_tree:
-            self.add_image_figure(fig_tree, "Figure 2.2: [Chrome Screenshot] Pruned Decision Tree Topology for Wheat Seed Classification", 6.2)
+            self.add_image_figure(fig_tree, "Figure 2.2: Pruned Decision Tree Topology for Wheat Seed Classification", 6.2)
 
         self.add_h2("2. Bagging vs Random Forest Ensemble Performance")
         ens_res = a2_data.get("ensembles", {})
         fig_ens_tbl = shots.get("a2_ensemble_table")
         if fig_ens_tbl:
-            self.add_image_figure(fig_ens_tbl, "Figure 2.3: [Chrome Screenshot] Decision Tree vs Bagging vs Random Forest Comparison Table", 6.2)
+            self.add_image_figure(fig_ens_tbl, "Figure 2.3: Decision Tree vs Bagging vs Random Forest Comparison Table", 6.2)
         else:
             models = ens_res.get("models_comparison", {})
             headers = ["Model Architecture", "Test Accuracy", "Precision", "Recall", "F1-Score", "OOB Score"]
@@ -688,15 +687,15 @@ class ReportBuilder:
 
         fig_cm = shots.get("a2_confusion", ens_res.get("fig_confusion"))
         if fig_cm:
-            self.add_image_figure(fig_cm, "Figure 2.4: [Chrome Screenshot] Confusion Matrix Diagnostics across Ensembles", 6.2)
+            self.add_image_figure(fig_cm, "Figure 2.4: Confusion Matrix Diagnostics across Ensembles", 6.2)
 
         fig_fi = shots.get("a2_feature_importances", ens_res.get("fig_features"))
         if fig_fi:
-            self.add_image_figure(fig_fi, "Figure 2.5: [Chrome Screenshot] Gini Feature Importance (MDI) across Seeds Morphology", 6.2)
+            self.add_image_figure(fig_fi, "Figure 2.5: Gini Feature Importance (MDI) across Seeds Morphology", 6.2)
 
         fig_roc = shots.get("a2_roc", ens_res.get("fig_roc"))
         if fig_roc:
-            self.add_image_figure(fig_roc, "Figure 2.6: [Chrome Screenshot] Multi-Class One-vs-Rest ROC Curves for Wheat Varieties", 6.2)
+            self.add_image_figure(fig_roc, "Figure 2.6: Multi-Class One-vs-Rest ROC Curves for Wheat Varieties", 6.2)
 
     def build_assignment3_section(
         self,
@@ -731,16 +730,14 @@ class ReportBuilder:
         p_link.add_run("Public Student Submission: ").font.bold = True
         self._add_hyperlink(p_link, pub_a3, f"Assignment 3 - Public Version ({self.author_name})")
 
-        # Chrome browser views: Reference Notebook & Active Copy & Edit Session
+        # Chrome browser views: Reference Notebook
         if "kaggle_a3_main" in shots:
-            self.add_image_figure(shots["kaggle_a3_main"], "Figure 3.0a: [Chrome Screenshot] Reference Kaggle Notebook (Assignment 3 - Voting Classifiers)", 6.2)
-        if "kaggle_a3_main_edit" in shots:
-            self.add_image_figure(shots["kaggle_a3_main_edit"], f"Figure 3.0b: [Chrome Screenshot] Active 'Copy & Edit' Kaggle Editor Session & Title Renaming ({self.author_name})", 6.2)
+            self.add_image_figure(shots["kaggle_a3_main"], "Figure 3.0: Reference Kaggle Notebook (Assignment 3 - Voting Classifiers)", 6.2)
 
         self.add_h2("1. Multi-Model Performance Comparison")
         fig_a3_tbl = shots.get("a3_metrics_table")
         if fig_a3_tbl:
-            self.add_image_figure(fig_a3_tbl, "Figure 3.1: [Chrome Screenshot] Cross-Validation and Test Performance Table across 6 Models", 6.2)
+            self.add_image_figure(fig_a3_tbl, "Figure 3.1: Cross-Validation and Test Performance Table across 6 Models", 6.2)
         else:
             metrics = a3_data.get("model_metrics", {})
             headers = ["Model", "Test Accuracy", "Precision", "Recall", "F1-Score", "ROC-AUC", "10-Fold CV Mean ± Std"]
@@ -760,19 +757,19 @@ class ReportBuilder:
 
         fig_a3_roc = shots.get("a3_roc", a3_data.get("fig_roc"))
         if fig_a3_roc:
-            self.add_image_figure(fig_a3_roc, "Figure 3.2: [Chrome Screenshot] Multi-Model ROC-AUC Comparison on Sonar Signals", 6.2)
+            self.add_image_figure(fig_a3_roc, "Figure 3.2: Multi-Model ROC-AUC Comparison on Sonar Signals", 6.2)
 
         fig_cv = shots.get("a3_cv_boxplots", a3_data.get("fig_cv_boxplots"))
         if fig_cv:
-            self.add_image_figure(fig_cv, "Figure 3.3: [Chrome Screenshot] 10-Fold Stratified Cross-Validation Accuracy Distributions", 6.2)
+            self.add_image_figure(fig_cv, "Figure 3.3: 10-Fold Stratified Cross-Validation Accuracy Distributions", 6.2)
 
         fig_loss = shots.get("a3_deviance_loss", a3_data.get("fig_loss"))
         if fig_loss:
-            self.add_image_figure(fig_loss, "Figure 3.4: [Chrome Screenshot] Gradient Boosting Deviance Loss Minimization Curve", 6.2)
+            self.add_image_figure(fig_loss, "Figure 3.4: Gradient Boosting Deviance Loss Minimization Curve", 6.2)
 
         fig_features = shots.get("a3_acoustic_features", a3_data.get("fig_features"))
         if fig_features:
-            self.add_image_figure(fig_features, "Figure 3.5: [Chrome Screenshot] Top 15 Acoustic Frequency Bands Contributing to Discrimination", 6.2)
+            self.add_image_figure(fig_features, "Figure 3.5: Top 15 Acoustic Frequency Bands Contributing to Discrimination", 6.2)
 
         self.add_callout(
             "Soft Voting Consensus and Gradient Boosting achieve the highest generalization performance on the Sonar dataset "
