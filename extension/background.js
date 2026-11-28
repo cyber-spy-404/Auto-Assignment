@@ -186,11 +186,29 @@ async function executeCommand(task) {
         break;
       }
 
-      default:
-        throw new Error(`Unknown command: ${command}`);
+      case "RENAME_NOTEBOOK": {
+        const tabs = await getKaggleTabs();
+        const targetTab = (params.tabId ? tabs.find(t => t.id === params.tabId) : (tabs.find(t => t.active) || tabs[0]));
+        if (targetTab) {
+          result = await chrome.tabs.sendMessage(targetTab.id, { action: "RENAME_NOTEBOOK", title: params.title });
+        } else {
+          result = { success: false, error: "No active Kaggle tab found for rename" };
+        }
+        break;
+      }
+
+      case "IDLE":
+      case "PING": {
+        result = { status: "ok" };
+        break;
+      }
+
+      default: {
+        result = { acknowledged: true, command: command, status: "ignored" };
+        break;
+      }
     }
   } catch (err) {
-    console.error(`[Bridge] Error executing ${command}:`, err);
     errorMsg = err.message || String(err);
   }
 

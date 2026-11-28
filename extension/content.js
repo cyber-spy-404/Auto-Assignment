@@ -168,12 +168,12 @@
       }
 
       // Fallback heuristics: check if "Sign in" or "Register" is present
-      const signInBtn = document.querySelector('a[href*="/account/login"], button:has-text("Sign In"), a:has-text("Sign In")');
-      if (signInBtn && !username) {
+      const allActionLinks = Array.from(document.querySelectorAll('a[href*="/account/login"], a[href*="/signin"], a[href*="/login"]'));
+      if (allActionLinks.length > 0 && !username) {
         isLoggedIn = false;
       }
-    } catch (e) {
-      console.warn("[Bridge Content] Error detecting profile:", e);
+    } catch (_) {
+      // Graceful fallback without throwing to Chrome error console
     }
 
     const cleanUser = cleanUsername(username) || username;
