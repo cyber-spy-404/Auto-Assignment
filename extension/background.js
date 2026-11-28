@@ -88,7 +88,7 @@ async function sendHeartbeat() {
     };
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 2000);
+    const timeoutId = setTimeout(() => controller.abort(), 6000);
 
     const res = await fetch(`${bridgeHost}/heartbeat`, {
       method: "POST",
@@ -115,7 +115,7 @@ async function sendHeartbeat() {
 async function pollCommand() {
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 1500);
+    const timeoutId = setTimeout(() => controller.abort(), 6000);
 
     const res = await fetch(`${bridgeHost}/poll`, {
       method: "GET",

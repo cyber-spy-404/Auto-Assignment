@@ -80,6 +80,17 @@ class BridgeState:
 _bridge_state = BridgeState()
 
 
+class SafeThreadingHTTPServer(ThreadingHTTPServer):
+    """ThreadingHTTPServer that handles client socket aborts and disconnects cleanly."""
+    daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        exc_type, exc_val, _ = sys.exc_info()
+        if exc_val and isinstance(exc_val, (ConnectionResetError, ConnectionAbortedError, BrokenPipeError, OSError)):
+            return
+        super().handle_error(request, client_address)
+
+
 class BridgeRequestHandler(BaseHTTPRequestHandler):
     """HTTP Request Handler providing REST endpoints for the Chrome Extension."""
 
@@ -87,110 +98,137 @@ class BridgeRequestHandler(BaseHTTPRequestHandler):
         # Silence default HTTP access logs to keep terminal output clean
         pass
 
+    def handle(self):
+        try:
+            super().handle()
+        except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError, OSError):
+            pass
+
+    def finish(self):
+        try:
+            super().finish()
+        except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError, OSError):
+            pass
+
     def _send_cors_headers(self, status_code: int = 200, content_type: str = "application/json"):
-        self.send_response(status_code)
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With")
-        self.send_header("Content-Type", content_type)
-        self.end_headers()
+        try:
+            self.send_response(status_code)
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With")
+            self.send_header("Content-Type", content_type)
+            self.end_headers()
+        except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError, OSError):
+            pass
+
+    def _write_json(self, data: Any):
+        try:
+            self.wfile.write(json.dumps(data).encode("utf-8"))
+        except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError, OSError):
+            pass
 
     def do_OPTIONS(self):
         self._send_cors_headers(204)
 
     def do_GET(self):
-        url_path = self.path.split("?")[0]
+        try:
+            url_path = self.path.split("?")[0]
 
-        if url_path in ("/health", "/status"):
-            is_conn = _bridge_state.is_connected()
-            tabs = _bridge_state.get_tabs()
-            payload = {
-                "status": "ok",
-                "connected": is_conn,
-                "tabs_count": len(tabs),
-                "extension_version": _bridge_state.extension_version,
-                "timestamp": time.time()
-            }
-            self._send_cors_headers(200)
-            self.wfile.write(json.dumps(payload).encode("utf-8"))
+            if url_path in ("/health", "/status"):
+                is_conn = _bridge_state.is_connected()
+                tabs = _bridge_state.get_tabs()
+                payload = {
+                    "status": "ok",
+                    "connected": is_conn,
+                    "tabs_count": len(tabs),
+                    "extension_version": _bridge_state.extension_version,
+                    "timestamp": time.time()
+                }
+                self._send_cors_headers(200)
+                self._write_json(payload)
 
-        elif url_path == "/tabs":
-            tabs = _bridge_state.get_tabs()
-            self._send_cors_headers(200)
-            self.wfile.write(json.dumps({"tabs": tabs}).encode("utf-8"))
+            elif url_path == "/tabs":
+                tabs = _bridge_state.get_tabs()
+                self._send_cors_headers(200)
+                self._write_json({"tabs": tabs})
 
-        elif url_path == "/poll":
-            # Chrome extension background worker polls this endpoint for pending tasks
-            with _bridge_state.lock:
-                _bridge_state.last_heartbeat_time = time.time()
-            try:
-                task = _bridge_state.command_queue.get(block=False)
-            except queue.Empty:
-                task = {"command": "IDLE"}
+            elif url_path == "/poll":
+                # Chrome extension background worker polls this endpoint for pending tasks
+                with _bridge_state.lock:
+                    _bridge_state.last_heartbeat_time = time.time()
+                try:
+                    task = _bridge_state.command_queue.get(block=False)
+                except queue.Empty:
+                    task = {"command": "IDLE"}
 
-            self._send_cors_headers(200)
-            self.wfile.write(json.dumps(task).encode("utf-8"))
+                self._send_cors_headers(200)
+                self._write_json(task)
 
-        else:
-            self._send_cors_headers(404)
-            self.wfile.write(json.dumps({"error": f"Endpoint {url_path} not found"}).encode("utf-8"))
+            else:
+                self._send_cors_headers(404)
+                self._write_json({"error": f"Endpoint {url_path} not found"})
+        except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError, OSError):
+            pass
 
     def do_POST(self):
-        url_path = self.path.split("?")[0]
-        content_length = int(self.headers.get("Content-Length", 0))
-        raw_body = self.rfile.read(content_length)
-
         try:
-            body = json.loads(raw_body.decode("utf-8")) if raw_body else {}
-        except Exception:
-            body = {}
+            url_path = self.path.split("?")[0]
+            content_length = int(self.headers.get("Content-Length", 0))
+            raw_body = self.rfile.read(content_length)
 
-        if url_path == "/heartbeat":
-            _bridge_state.update_heartbeat(body)
-            self._send_cors_headers(200)
-            self.wfile.write(json.dumps({"acknowledged": True}).encode("utf-8"))
+            try:
+                body = json.loads(raw_body.decode("utf-8")) if raw_body else {}
+            except Exception:
+                body = {}
 
-        elif url_path == "/user":
-            user_data = body.get("user") if "user" in body else body
-            raw_u = str(user_data.get("username", "")).strip().replace("code/", "").split("/")[0].strip()
-            system_slugs = {
-                'code', 'kernels', 'competitions', 'datasets', 'learn', 'discussions',
-                'models', 'benchmarks', 'community', 'rankings', 'account', 'signin',
-                'login', 'register', 'terms', 'privacy', 'docs', 'search', 'work', 'me', 'new', 'active_kaggle_user', 'saptarsi'
-            }
-            if raw_u and raw_u.lower() not in system_slugs:
-                disp = user_data.get("displayName") or raw_u
-                if "/" in disp or disp.startswith("code"):
-                    disp = raw_u
+            if url_path == "/heartbeat":
+                _bridge_state.update_heartbeat(body)
+                self._send_cors_headers(200)
+                self._write_json({"acknowledged": True})
+
+            elif url_path == "/user":
+                user_data = body.get("user") if "user" in body else body
+                raw_u = str(user_data.get("username", "")).strip().replace("code/", "").split("/")[0].strip()
+                system_slugs = {
+                    'code', 'kernels', 'competitions', 'datasets', 'learn', 'discussions',
+                    'models', 'benchmarks', 'community', 'rankings', 'account', 'signin',
+                    'login', 'register', 'terms', 'privacy', 'docs', 'search', 'work', 'me', 'new', 'active_kaggle_user', 'saptarsi'
+                }
+                if raw_u and raw_u.lower() not in system_slugs:
+                    disp = user_data.get("displayName") or raw_u
+                    if "/" in disp or disp.startswith("code"):
+                        disp = raw_u
+                    with _bridge_state.lock:
+                        _bridge_state.detected_user = {
+                            "username": raw_u,
+                            "displayName": disp,
+                            "isLoggedIn": True,
+                            "source": "direct_extension_push"
+                        }
+                    logger.info(f"Direct user push from Chrome Extension: @{raw_u} ({disp})")
+
+                self._send_cors_headers(200)
                 with _bridge_state.lock:
-                    _bridge_state.detected_user = {
-                        "username": raw_u,
-                        "displayName": disp,
-                        "isLoggedIn": True,
-                        "source": "direct_extension_push"
-                    }
-                logger.info(f"Direct user push from Chrome Extension: @{raw_u} ({disp})")
+                    cur_user = dict(_bridge_state.detected_user)
+                self._write_json({"acknowledged": True, "user": cur_user})
 
-            self._send_cors_headers(200)
-            with _bridge_state.lock:
-                cur_user = dict(_bridge_state.detected_user)
-            self.wfile.write(json.dumps({"acknowledged": True, "user": cur_user}).encode("utf-8"))
+            elif url_path == "/response":
+                cmd_id = body.get("id")
+                if cmd_id:
+                    with _bridge_state.lock:
+                        _bridge_state.pending_responses[cmd_id] = body
+                        event = _bridge_state.response_events.get(cmd_id)
+                        if event:
+                            event.set()
 
-        elif url_path == "/response":
-            cmd_id = body.get("id")
-            if cmd_id:
-                with _bridge_state.lock:
-                    _bridge_state.pending_responses[cmd_id] = body
-                    event = _bridge_state.response_events.get(cmd_id)
-                    if event:
-                        event.set()
+                self._send_cors_headers(200)
+                self._write_json({"received": True})
 
-            self._send_cors_headers(200)
-            self.wfile.write(json.dumps({"received": True}).encode("utf-8"))
-
-        else:
-            self._send_cors_headers(404)
-            self.wfile.write(json.dumps({"error": f"Endpoint {url_path} not found"}).encode("utf-8"))
+            else:
+                self._send_cors_headers(404)
+                self._write_json({"error": f"Endpoint {url_path} not found"})
+        except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError, OSError):
+            pass
 
 
 class ExtensionBridge:
@@ -208,7 +246,7 @@ class ExtensionBridge:
             return
 
         try:
-            self.server = ThreadingHTTPServer((self.host, self.port), BridgeRequestHandler)
+            self.server = SafeThreadingHTTPServer((self.host, self.port), BridgeRequestHandler)
             self.server_thread = threading.Thread(target=self.server.serve_forever, daemon=True)
             self.server_thread.start()
             logger.info(f"Extension Bridge server running on http://{self.host}:{self.port}")
