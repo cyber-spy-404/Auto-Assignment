@@ -2,12 +2,13 @@
 """Unified Automation Runner for Machine Learning Internship Assignments.
 
 Cross-platform CLI pipeline that loads/downloads datasets, trains all regression,
-tree, ensemble, and boosting models, captures authentic Chrome screenshots of all
-notebook cells and outputs, supports multi-profile Chrome selection, auto-detects
-whichever user account is logged in, and compiles the comprehensive Word (.docx) technical report.
+tree, ensemble, and boosting models, captures authentic Chrome screenshots via
+Remote Debugging (CDP) and Selenium, supports multi-profile Chrome selection,
+auto-detects logged-in accounts, automates forking/renaming notebook versions,
+and compiles the comprehensive Word (.docx) technical report with attached links.
 
 Usage:
-    python run_automation.py [--profile NAME] [--kaggle-user USER] [--list-profiles] [--live-kaggle]
+    python run_automation.py [--remote-debug] [--auto-fork-rename] [--profile NAME] [--kaggle-user USER]
 """
 
 import os
@@ -24,6 +25,7 @@ from assignment3 import Assignment3Pipeline
 from report_builder import ReportBuilder
 from chrome_screenshotter import ChromeScreenshotter
 from chrome_profile_manager import ChromeProfileManager
+from remote_debugging_manager import RemoteDebuggingManager, KaggleNotebookAutomator
 
 logging.basicConfig(
     level=logging.INFO,
@@ -35,7 +37,7 @@ logger = logging.getLogger("MLAutomation")
 
 def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Autonomous Pipeline for ML Assignments 1, 2, and 3 Report Compilation with Dynamic Multi-Profile Chrome",
+        description="Autonomous Pipeline for ML Assignments with Chrome Remote Debugging & Dynamic Kaggle Notebook Linking",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     parser.add_argument(
@@ -98,6 +100,23 @@ def parse_arguments() -> argparse.Namespace:
         help="Explicit Kaggle username for notebook links (auto-detected from browser session if omitted)",
     )
     parser.add_argument(
+        "--remote-debug",
+        action="store_true",
+        help="Use Google Chrome Remote Debugging (CDP) for all browser interactions and screenshots",
+    )
+    parser.add_argument(
+        "--remote-port",
+        "--port",
+        type=int,
+        default=9222,
+        help="TCP port to attach to or launch for Chrome Remote Debugging (default: 9222)",
+    )
+    parser.add_argument(
+        "--auto-fork-rename",
+        action="store_true",
+        help="Automate forking reference notebooks on Kaggle, renaming to own versions, and capturing links",
+    )
+    parser.add_argument(
         "--live-kaggle",
         action="store_true",
         help="Use Google Chrome to visit and capture live screenshots of user's public Kaggle notebooks",
@@ -119,27 +138,43 @@ def render_all_chrome_screenshots(
     profile_folder: Optional[str] = None,
     kaggle_links: Optional[Dict[str, str]] = None,
     capture_live_kaggle: bool = False,
+    use_remote_debugging: bool = False,
+    remote_port: int = 9222,
     author: str = "Active User",
 ) -> Dict[str, str]:
-    """Uses Google Chrome to render and capture authentic browser screenshots for all outputs."""
+    """Uses Google Chrome (with optional Remote Debugging) to render and capture authentic browser screenshots."""
     logger.info("Initializing Chrome WebDriver for high-DPI cell and output screenshots...")
     chrome_shots = {}
 
+    # If Remote Debugging requested for live notebook capture
+    if (capture_live_kaggle or use_remote_debugging) and kaggle_links:
+        print("      -> Connecting to Chrome Remote Debugging for live notebook capture...")
+        try:
+            with RemoteDebuggingManager(port=remote_port, user_data_dir=user_data_dir, profile_folder=profile_folder, headless=True) as rd:
+                for key, url in kaggle_links.items():
+                    target_file = os.path.join(screenshot_dir, f"kaggle_{key}_live_chrome.png")
+                    rd.take_screenshot(url=url, output_path=target_file, wait_seconds=5)
+                    if os.path.exists(target_file) and os.path.getsize(target_file) > 1000:
+                        chrome_shots[f"kaggle_{key}"] = target_file
+        except Exception as e:
+            logger.warning(f"Remote debugging live capture notice: {e}")
+
+    # Standard High-DPI Cell Rendering via Chrome
     with ChromeScreenshotter(
         output_dir=screenshot_dir,
         user_data_dir=user_data_dir,
         profile_folder=profile_folder,
     ) as cs:
-        # Optional: Capture Live Kaggle Notebooks for the detected or specified user
+        # Fallback for any live shots not captured by remote debug
         if capture_live_kaggle and kaggle_links:
-            print("      -> Capturing live public Kaggle notebooks via Chrome...")
             for key, url in kaggle_links.items():
-                try:
-                    p = cs.capture_live_kaggle_notebook(url, f"kaggle_{key}_live_chrome.png")
-                    if p:
-                        chrome_shots[f"kaggle_{key}"] = p
-                except Exception as e:
-                    logger.warning(f"Could not capture live Kaggle notebook {url}: {e}")
+                if f"kaggle_{key}" not in chrome_shots:
+                    try:
+                        p = cs.capture_live_kaggle_notebook(url, f"kaggle_{key}_live_chrome.png")
+                        if p:
+                            chrome_shots[f"kaggle_{key}"] = p
+                    except Exception as e:
+                        logger.warning(f"Could not capture live Kaggle notebook {url}: {e}")
 
         # -------------------------------------------------------------------
         # Assignment 1 Chrome Screenshots
@@ -147,7 +182,6 @@ def render_all_chrome_screenshots(
         adv = a1_results.get("advertising", {})
         cite = a1_results.get("citations", {})
 
-        # A1 Cell 1: Correlation Matrix
         chrome_shots["a1_corr"] = cs.screenshot_notebook_cell(
             cell_id=2,
             title="Assignment 1 - Exploratory Correlation Matrix",
@@ -158,7 +192,6 @@ def render_all_chrome_screenshots(
             author=author,
         )
 
-        # A1 Cell 2: Pairwise OLS
         chrome_shots["a1_pairwise"] = cs.screenshot_notebook_cell(
             cell_id=3,
             title="Assignment 1 - Pairwise Media Channel Regressions",
@@ -169,7 +202,6 @@ def render_all_chrome_screenshots(
             author=author,
         )
 
-        # A1 Cell 3: Multiple OLS Summary Table
         multi = adv.get("multi_model", {})
         coefs = multi.get("coefficients", {})
         tbl_rows = "".join(
@@ -194,7 +226,6 @@ def render_all_chrome_screenshots(
             author=author,
         )
 
-        # A1 Cell 4: 4-Panel Residual Diagnostics
         chrome_shots["a1_residuals"] = cs.screenshot_notebook_cell(
             cell_id=5,
             title="Assignment 1 - OLS Residual Diagnostic Suite",
@@ -205,7 +236,6 @@ def render_all_chrome_screenshots(
             author=author,
         )
 
-        # A1 Cell 5: Stanford Top 20 Nations
         chrome_shots["a1_top_countries"] = cs.screenshot_notebook_cell(
             cell_id=8,
             title="Assignment 1 - Stanford Citations: Top 20 Global Nations",
@@ -216,7 +246,6 @@ def render_all_chrome_screenshots(
             author=author,
         )
 
-        # A1 Cell 6: Citation vs h-index Power Law
         chrome_shots["a1_power_law"] = cs.screenshot_notebook_cell(
             cell_id=9,
             title="Assignment 1 - Log-Log Power Law Regression (Citations vs h-index)",
@@ -233,7 +262,6 @@ def render_all_chrome_screenshots(
         dt_res = a2_results.get("decision_tree", {})
         ens_res = a2_results.get("ensembles", {})
 
-        # A2 Cell 1: Bias-Variance Complexity
         chrome_shots["a2_bias_variance"] = cs.screenshot_notebook_cell(
             cell_id=3,
             title="Assignment 2 - Decision Tree Bias-Variance Complexity Curve",
@@ -244,7 +272,6 @@ def render_all_chrome_screenshots(
             author=author,
         )
 
-        # A2 Cell 2: Pruned Tree Topology
         chrome_shots["a2_tree_topology"] = cs.screenshot_notebook_cell(
             cell_id=4,
             title="Assignment 2 - Pruned Decision Tree Topology (Depth = 3)",
@@ -255,7 +282,6 @@ def render_all_chrome_screenshots(
             author=author,
         )
 
-        # A2 Cell 3: Decision Tree vs Bagging vs Random Forest Table
         models_comp = ens_res.get("models_comparison", {})
         rf_stats = models_comp.get("random_forest", {})
         bag_stats = models_comp.get("bagging", {})
@@ -277,7 +303,6 @@ def render_all_chrome_screenshots(
             author=author,
         )
 
-        # A2 Cell 4: Confusion Matrices
         chrome_shots["a2_confusion"] = cs.screenshot_notebook_cell(
             cell_id=6,
             title="Assignment 2 - Multi-Class Confusion Matrix Diagnostics",
@@ -288,7 +313,6 @@ def render_all_chrome_screenshots(
             author=author,
         )
 
-        # A2 Cell 5: Gini Feature Importances
         chrome_shots["a2_feature_importances"] = cs.screenshot_notebook_cell(
             cell_id=7,
             title="Assignment 2 - Gini Feature Importance (MDI) across Morphological Features",
@@ -299,7 +323,6 @@ def render_all_chrome_screenshots(
             author=author,
         )
 
-        # A2 Cell 6: Multi-Class ROC Curves
         chrome_shots["a2_roc"] = cs.screenshot_notebook_cell(
             cell_id=8,
             title="Assignment 2 - Multi-Class One-vs-Rest ROC Curves",
@@ -324,7 +347,6 @@ def render_all_chrome_screenshots(
           {m_rows}
         </table>
         """
-        # A3 Cell 1: Model Comparison Table
         chrome_shots["a3_metrics_table"] = cs.screenshot_notebook_cell(
             cell_id=4,
             title="Assignment 3 - Multi-Model Evaluation Matrix (Sonar Mines vs Rocks)",
@@ -334,7 +356,6 @@ def render_all_chrome_screenshots(
             author=author,
         )
 
-        # A3 Cell 2: Multi-Model ROC Curves
         chrome_shots["a3_roc"] = cs.screenshot_notebook_cell(
             cell_id=5,
             title="Assignment 3 - Multi-Model ROC-AUC Discrimination Curves",
@@ -345,7 +366,6 @@ def render_all_chrome_screenshots(
             author=author,
         )
 
-        # A3 Cell 3: 10-Fold CV Boxplots
         chrome_shots["a3_cv_boxplots"] = cs.screenshot_notebook_cell(
             cell_id=6,
             title="Assignment 3 - 10-Fold Stratified CV Accuracy Distributions",
@@ -356,7 +376,6 @@ def render_all_chrome_screenshots(
             author=author,
         )
 
-        # A3 Cell 4: Gradient Boosting Deviance Loss
         chrome_shots["a3_deviance_loss"] = cs.screenshot_notebook_cell(
             cell_id=7,
             title="Assignment 3 - Gradient Boosting Deviance Loss Convergence",
@@ -367,7 +386,6 @@ def render_all_chrome_screenshots(
             author=author,
         )
 
-        # A3 Cell 5: Top 15 Acoustic Features
         chrome_shots["a3_acoustic_features"] = cs.screenshot_notebook_cell(
             cell_id=8,
             title="Assignment 3 - Top 15 Sonar Acoustic Frequency Bands",
@@ -388,7 +406,7 @@ def main():
 
     print("=" * 76)
     print("      MACHINE LEARNING INTERNSHIP ASSIGNMENT AUTOMATION PIPELINE")
-    print("      Dynamic Multi-Profile Chrome Engine & Account Auto-Detection")
+    print("      Chrome Remote Debugging (CDP) & Dynamic Kaggle Notebook Linking")
     print("=" * 76)
 
     # -----------------------------------------------------------------------
@@ -414,21 +432,20 @@ def main():
         identifier=args.profile, user_data_dir=args.user_data_dir
     )
 
-    print(f"\n[0/5] Chrome Browser Profile Configuration:")
+    print(f"\n[0/5] Chrome Browser Profile & Remote Debugging Configuration:")
     print(f"      - User Data Dir:  {udd}")
     print(f"      - Selected Profile: [{profile_folder}] '{profile_info.get('name')}' ({profile_info.get('email')})")
     if len(profiles) > 1 and not args.profile:
         print(f"      - (Note: {len(profiles)} Chrome profiles available. Use --list-profiles or --profile to select)")
 
     # -----------------------------------------------------------------------
-    # Step 0.5: Auto-detect Logged-in Kaggle Account or Use Explicit User
+    # Step 0.5: Detect User & Dynamic Notebook Links
     # -----------------------------------------------------------------------
     detected_user = None
     if args.kaggle_user:
         detected_user = args.kaggle_user.strip()
         print(f"      - Kaggle Account:  @{detected_user} (explicitly specified via --kaggle-user)")
     else:
-        # Check if browser can auto-detect from active session
         try:
             with ChromeScreenshotter(
                 output_dir=os.path.join(args.output_dir, "temp_detect"),
@@ -444,7 +461,6 @@ def main():
             pass
 
         if not detected_user:
-            # Fall back to profile name, email prefix, or default author
             if profile_info.get("email"):
                 fallback_user = profile_info["email"].split("@")[0].replace(".", "")
             else:
@@ -463,6 +479,21 @@ def main():
     os.makedirs(args.output_dir, exist_ok=True)
     chrome_shots_dir = os.path.join(args.output_dir, "chrome_screenshots")
     os.makedirs(chrome_shots_dir, exist_ok=True)
+
+    # -----------------------------------------------------------------------
+    # Optional: Auto-Fork & Rename Notebooks on Kaggle via Remote Debugging
+    # -----------------------------------------------------------------------
+    if args.auto_fork_rename:
+        print("\n[REMOTE DEBUGGING] Launching Kaggle Notebook Automator (Fork & Rename)...")
+        try:
+            with RemoteDebuggingManager(port=args.remote_port, user_data_dir=udd, profile_folder=profile_folder, headless=True) as rd:
+                automator = KaggleNotebookAutomator(rd, username=detected_user)
+                fork_results = automator.auto_fork_and_rename_all(output_dir=chrome_shots_dir)
+                for k, v in fork_results.items():
+                    kaggle_links[k] = v["url"]
+                print(f"      ✓ Processed {len(fork_results)} assignment notebook versions via Remote Debugging!")
+        except Exception as e:
+            logger.warning(f"Auto-fork & rename notice: {e}")
 
     # -----------------------------------------------------------------------
     # Step 1: Data Acquisition & Preprocessing
@@ -524,6 +555,8 @@ def main():
         profile_folder=profile_folder,
         kaggle_links=kaggle_links,
         capture_live_kaggle=args.live_kaggle,
+        use_remote_debugging=args.remote_debug,
+        remote_port=args.remote_port,
         author=current_author,
     )
     print(f"      ✓ Captured {len(chrome_shots)} authentic Chrome screenshots")
@@ -548,6 +581,7 @@ def main():
     print(f"Pipeline executed successfully in {elapsed:.2f} seconds!")
     print(f"Selected Profile:    [{profile_folder}] '{profile_info.get('name')}'")
     print(f"Kaggle Account:      @{detected_user}")
+    print(f"Attached Notebooks:  {len(kaggle_links)} user-owned links embedded in Word report")
     print(f"Chrome Screenshots:  {os.path.abspath(chrome_shots_dir)}")
     if not args.skip_report:
         print(f"Word Report:         {os.path.abspath(args.output_doc)}")

@@ -135,12 +135,53 @@ python run_automation.py --profile "Default" --author "Jane Doe" --institution "
 1. **Profile Introspection:** `ChromeProfileManager` queries Chrome's `Local State` across all operating systems.
 2. **Session Auto-Detection:** Connects to the selected profile session and navigates to `kaggle.com/me` to automatically discover whoever is currently logged in.
 3. **Dynamic Link Generation:** Automatically generates verified assignment links for whatever account was detected or specified (`https://www.kaggle.com/code/<user>/assignment-...`), embedding them directly into the Word report.
+
+---
+
+## 🌐 Chrome Remote Debugging & Automated Notebook Fork/Rename
+
+The suite includes a dedicated Chrome Remote Debugging (CDP) engine that allows you to connect to an existing Chrome browser session or launch a dedicated instance with a custom port to automatically fork reference notebooks, rename them to your own versions, and capture live screenshots.
+
+### 1. Specify Remote Debugging Port:
+You can specify any custom TCP port for Chrome Remote Debugging via `--remote-port` (or `--port`):
+```bash
+# Connect or launch Chrome CDP on port 9222 (default):
+python run_automation.py --remote-debug
+
+# Specify custom port (e.g. 9223 or 9224) if default port is occupied:
+python run_automation.py --remote-debug --remote-port 9223
+python run_automation.py --remote-debug --port 9224
+```
+*If the specified port is occupied by a non-CDP process, the engine automatically detects it and binds to the next available free port.*
+
+### 2. Auto-Fork Reference Notebooks, Rename & Attach to Report:
+To automatically fork reference notebooks (`insideaiml/linear-regression-insideaiml`, `insideaiml/bagging-boosting-randomforest`), create user-owned assignment copies, rename them, and embed your new links directly into the Word deliverable:
+```bash
+python run_automation.py \
+    --profile "ASWIF" \
+    --remote-debug \
+    --remote-port 9223 \
+    --auto-fork-rename
+```
+
+### 3. What Happens During Auto-Fork & Rename:
+1. **Introspects Logged-in Account:** Detects the username from the active browser session (`@username`).
+2. **Checks User Version:** Navigates to `https://www.kaggle.com/code/<username>/<assignment-slug>`. If already active, verifies and links it.
+3. **Automated Fork & Title Rename:** If not present, clicks `Copy & Edit` on the reference notebook, renames the title to the required assignment name, and captures the user's permanent link.
+4. **Remote Debugging Screenshots:** Captures full-resolution retina viewport screenshots of the user's notebooks using Chrome's remote debugging session.
+5. **Report Embedding:** Injects the newly created user-owned URLs into the Executive Summary, Assignment sections, and Synthesis table of the Word document (`.docx`).
+
+---
+
 ### Available CLI Arguments:
 
 | Flag | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `--list-profiles` | `flag` | `False` | List all detected Google Chrome profiles on this machine and exit. |
 | `--profile` | `str` | `None` | Specify Chrome profile by folder (e.g. `'Default'`, `'Profile 10'`), display name, or email. |
+| `--remote-debug` | `flag` | `False` | Use Google Chrome Remote Debugging (CDP) for browser interaction and screenshots. |
+| `--remote-port`, `--port` | `int` | `9222` | Specify TCP port to attach to or launch for Chrome Remote Debugging (e.g. 9222, 9223). |
+| `--auto-fork-rename` | `flag` | `False` | Automate forking reference notebooks on Kaggle, renaming to own versions, and capturing links. |
 | `--kaggle-user` | `str` | `None` | Explicit Kaggle username for notebook links (auto-detected from browser if omitted). |
 | `--live-kaggle` | `flag` | `False` | Use Chrome to visit and capture live screenshots of user's public Kaggle notebooks. |
 | `--data-dir` | `str` | `./data` | Directory where datasets are searched or downloaded. |
