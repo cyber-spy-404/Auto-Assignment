@@ -6,12 +6,14 @@ currently logged in to the browser and dynamically locates their assignment note
 """
 
 import os
+import re
 import sys
 import json
 import logging
 import platform
 import sqlite3
 import shutil
+import tempfile
 from typing import Dict, Any, List, Optional, Tuple
 
 logger = logging.getLogger("ChromeProfileManager")
@@ -157,8 +159,85 @@ class ChromeProfileManager:
         return best_profile
 
     @classmethod
-    def detect_logged_in_kaggle_user(cls, driver) -> Dict[str, Any]:
-        """Inspects the browser session to auto-detect whichever Kaggle account is currently logged in."""
+    def detect_kaggle_user_from_history(
+        cls, user_data_dir: Optional[str] = None, profile_folder: Optional[str] = None
+    ) -> Optional[Dict[str, Any]]:
+        """Inspects Chrome History SQLite database for the selected profile to accurately detect the Kaggle username and author display name."""
+        udd = user_data_dir or cls.get_chrome_user_data_dir()
+        if not udd or not profile_folder:
+            return None
+
+        hist_path = os.path.join(udd, profile_folder, "History")
+        if not os.path.exists(hist_path):
+            return None
+
+        temp_db = os.path.join(tempfile.gettempdir(), f"detect_hist_{profile_folder}_{os.getpid()}.db")
+        try:
+            shutil.copy2(hist_path, temp_db)
+            conn = sqlite3.connect(temp_db)
+            cur = conn.cursor()
+            cur.execute("""
+                SELECT url, title, last_visit_time FROM urls 
+                WHERE url LIKE '%kaggle.com/%' 
+                ORDER BY last_visit_time DESC LIMIT 150
+            """)
+            rows = cur.fetchall()
+            conn.close()
+            if os.path.exists(temp_db):
+                try:
+                    os.remove(temp_db)
+                except Exception:
+                    pass
+
+            system_slugs = {
+                'code', 'kernels', 'competitions', 'datasets', 'learn', 'discussions',
+                'models', 'benchmarks', 'community', 'rankings', 'account', 'signin',
+                'login', 'register', 'terms', 'privacy', 'docs', 'search', 'work', 'me'
+            }
+
+            detected_candidate = None
+            best_display = None
+
+            for url, title, _ in rows:
+                clean_title = (title or "").strip()
+                # 1. Match profile home: kaggle.com/<username>
+                m_prof = re.search(r"kaggle\.com/([a-zA-Z0-9_-]+)(?:\?.*)?$", url)
+                if m_prof:
+                    u = m_prof.group(1).lower()
+                    if u not in system_slugs:
+                        disp = None
+                        if clean_title and clean_title != "Kaggle":
+                            disp = clean_title.replace("| Kaggle", "").replace("- Kaggle", "").strip()
+                        return {"username": u, "display_name": disp, "source": "history_profile_page", "url": url}
+
+                # 2. Match notebook URL: kaggle.com/code/<username>/...
+                m_code = re.search(r"kaggle\.com/code/([a-zA-Z0-9_-]+)/", url)
+                if m_code:
+                    u = m_code.group(1).lower()
+                    if u not in system_slugs and u not in ['saptarsi', 'new']:
+                        disp = None
+                        if clean_title and "|" in clean_title:
+                            parts = [p.strip() for p in clean_title.split("|")]
+                            for p in parts:
+                                if p and not any(k in p.lower() for k in ['kaggle', 'notebook', 'assignment', 'editor', 'code', 'linear', 'regression', 'dataset']):
+                                    disp = p
+                                    break
+                        if not detected_candidate:
+                            detected_candidate = {"username": u, "display_name": disp, "source": "history_code_url", "url": url}
+                        if disp and not detected_candidate.get("display_name"):
+                            detected_candidate["display_name"] = disp
+
+            if detected_candidate:
+                logger.info(f"Detected Kaggle user '@{detected_candidate['username']}' from profile history for '{profile_folder}'")
+                return detected_candidate
+        except Exception as e:
+            logger.debug(f"History introspection note: {e}")
+
+        return None
+
+    @classmethod
+    def detect_logged_in_kaggle_user(cls, driver, user_data_dir: Optional[str] = None, profile_folder: Optional[str] = None) -> Dict[str, Any]:
+        """Inspects the browser session or history database to auto-detect whichever Kaggle account is currently logged in."""
         logger.info("Detecting logged-in Kaggle account in Chrome...")
         user_info = {"is_logged_in": False, "username": None, "display_name": None}
 
@@ -194,6 +273,16 @@ class ChromeProfileManager:
 
         except Exception as e:
             logger.warning(f"Could not auto-detect Kaggle logged-in user via browser redirect: {e}")
+
+        # Fallback to Chrome profile history if live session was in guest clone mode
+        if user_data_dir and profile_folder:
+            hist_info = cls.detect_kaggle_user_from_history(user_data_dir, profile_folder)
+            if hist_info and hist_info.get("username"):
+                user_info["is_logged_in"] = True
+                user_info["username"] = hist_info["username"]
+                user_info["display_name"] = hist_info.get("display_name")
+                logger.info(f"Auto-detected Kaggle account from profile history: @{hist_info['username']}")
+                return user_info
 
         logger.info("No active Kaggle login detected in browser session (guest mode).")
         return user_info

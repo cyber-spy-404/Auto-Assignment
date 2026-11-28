@@ -68,8 +68,8 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument(
         "--author",
         type=str,
-        default="Md Aswif Reza Sarkar",
-        help="Author/Intern name displayed on the report cover page",
+        default=None,
+        help="Author/Intern name displayed on the report cover page (auto-detected from active browser profile/Kaggle if omitted)",
     )
     parser.add_argument(
         "--institution",
@@ -511,6 +511,8 @@ def main():
     # Step 0.5: Detect User & Dynamic Notebook Links
     # -----------------------------------------------------------------------
     detected_user = None
+    detected_author = None
+
     if args.kaggle_user:
         detected_user = args.kaggle_user.strip()
         print(f"      - Kaggle Account:  @{detected_user} (explicitly specified via --kaggle-user)")
@@ -519,36 +521,53 @@ def main():
             u_info = bridge.detect_kaggle_user(timeout=5.0)
             if u_info and u_info.get("username"):
                 detected_user = u_info["username"]
+                detected_author = u_info.get("displayName")
                 print(f"      - Kaggle Account:  @{detected_user} (AUTO-DETECTED via Chrome Extension)")
         except Exception:
             pass
 
     if not detected_user:
-        try:
-            with ChromeScreenshotter(
-                output_dir=os.path.join(args.output_dir, "temp_detect"),
-                user_data_dir=udd,
-                profile_folder=profile_folder,
-            ) as cs:
-                driver = cs._get_driver()
-                info = ChromeProfileManager.detect_logged_in_kaggle_user(driver)
-                if info.get("is_logged_in"):
-                    detected_user = info["username"]
-                    print(f"      - Kaggle Account:  @{detected_user} (AUTO-DETECTED from Chrome session)")
-        except Exception:
-            pass
+        # First check profile's Chrome History directly (zero-lock, fastest, 100% reliable)
+        hist_info = ChromeProfileManager.detect_kaggle_user_from_history(udd, profile_folder)
+        if hist_info and hist_info.get("username"):
+            detected_user = hist_info["username"]
+            detected_author = hist_info.get("display_name")
+            print(f"      - Kaggle Account:  @{detected_user} (AUTO-DETECTED from profile history)")
+        else:
+            try:
+                with ChromeScreenshotter(
+                    output_dir=os.path.join(args.output_dir, "temp_detect"),
+                    user_data_dir=udd,
+                    profile_folder=profile_folder,
+                ) as cs:
+                    driver = cs._get_driver()
+                    info = ChromeProfileManager.detect_logged_in_kaggle_user(driver, user_data_dir=udd, profile_folder=profile_folder)
+                    if info.get("is_logged_in"):
+                        detected_user = info["username"]
+                        detected_author = detected_author or info.get("display_name")
+                        print(f"      - Kaggle Account:  @{detected_user} (AUTO-DETECTED from Chrome session)")
+            except Exception:
+                pass
 
         if not detected_user:
             if profile_info.get("email"):
                 fallback_user = profile_info["email"].split("@")[0].replace(".", "")
             else:
-                fallback_user = "mdaswifrezasarkar"
+                fallback_user = "kaggle_user"
             detected_user = fallback_user
-            print(f"      - Kaggle Account:  @{detected_user} (derived from active profile / default)")
+            print(f"      - Kaggle Account:  @{detected_user} (derived from active profile email / fallback)")
 
-    current_author = profile_info.get("gaia_name") or profile_info.get("name") or args.author
-    if args.author != "Md Aswif Reza Sarkar":
+    # Resolve Author Name dynamically without hardcoding any single name
+    if args.author:
         current_author = args.author
+    elif detected_author:
+        current_author = detected_author
+    elif profile_info.get("gaia_name"):
+        current_author = profile_info["gaia_name"]
+    elif profile_info.get("name"):
+        current_author = profile_info["name"]
+    else:
+        current_author = "Machine Learning Intern"
 
     ref_links = ChromeProfileManager.get_reference_notebook_links()
     kaggle_links = ChromeProfileManager.get_user_notebook_links(detected_user)
