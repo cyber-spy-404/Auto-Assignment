@@ -15,6 +15,7 @@ selenium>=4.15.0
 
 # Academic & Professional Report Generation
 python-docx>=1.1.0
+reportlab>=4.0.0
 lxml>=4.9.0
 
 # Networking & Data Acquisition

@@ -4,13 +4,14 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Code Style: Black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
 
-A modular, cross-platform Python automation suite designed to execute the full data science, machine learning, and reporting pipeline for **ML Assignments 1, 2, and 3 (Centre for Intelligent Systems)** on **any machine** (Windows, Linux, or macOS) with zero external proprietary dependencies.
+A modular, cross-platform Python automation suite designed to execute the full data science, data engineering, EDA, machine learning, and reporting pipelines for **ML Assignments 1, 2, and 3 (Centre for Intelligent Systems)** AND **Assignment 01: Data Engineering, EDA & Machine Learning Readiness** (`docs/Internship_Assignment_01_Data_Engineering_EDA.pdf`) on **any machine** (Windows, Linux, or macOS) with zero external proprietary dependencies.
 
 ---
 
 ## 📌 Project Overview
 
-This automation reproduces and compiles the complete analytical, modeling, and empirical verification workflow required by `ML Assignments_ Internship_CIS.pdf`:
+### Suite A — CIS Machine Learning Assignments 1–3 (`run_automation.py`)
+Reproduces and compiles the complete analytical, modeling, and empirical verification workflow required by `docs/ML_Assignments_Internship_CIS.pdf`:
 
 1. **Assignment 1:**
    - Multi-channel OLS Linear Regression on the canonical **Advertising** dataset ($TV + Radio + Newspaper \rightarrow Sales$).
@@ -30,6 +31,31 @@ This automation reproduces and compiles the complete analytical, modeling, and e
 4. **Automated Academic Word Report Generation:**
    - Compiles a publication-grade `.docx` report with styled executive tables, zebra striping, tabular numerals (`tabular-nums`), callouts, and high-resolution figure embeddings.
    - Operates completely via pure `python-docx` without relying on Microsoft Word COM objects, making it 100% portable across Linux, macOS, and Windows.
+
+### Suite B — Data Engineering, EDA & ML Readiness (`automation_eda/run_assignment_automation.py`)
+Reproduces and compiles all **48 experimental questions (Modules A–H, Q1–Q48)** required by `docs/Internship_Assignment_01_Data_Engineering_EDA.pdf` on the **Kaggle Hotel Booking Demand** dataset (`119,390 × 32`):
+
+1. **Automated Data Acquisition & Audit (`data_acquisition.py`):**
+   - Preserves `Dataset/Original_Dataset.csv` untouched with SHA-256 checksum & Kaggle provenance metadata (`CC BY 4.0`).
+   - Audits missingness (`129,425` nulls), exact duplicates (`31,994`), `'Undefined'` labels, and physically impossible records (`180` zero-guest rows, negative ADR).
+2. **Cleaning, EDA, Outliers & Feature Engineering (`eda_engine.py`):**
+   - Exports `Dataset/Cleaned_Dataset.csv` (`87,225 × 33`, zero missing values), performs IQR outlier Winsorization on ADR (`99.5th` percentile = `285.0 EUR`), generates **13 visualizations** (including Q43 Workflow Diagram), and engineers `11` calendar/ratio features.
+   - Trains leakage-safe `scikit-learn` `Pipeline` baselines (`LogisticRegression`, `DecisionTreeClassifier`, `RandomForestClassifier` achieving **0.8964 ROC-AUC**).
+3. **Interactive Identity & PC Chrome Capture (`chrome_capture.py`):**
+   - Interactively prompts for Author Name and Kaggle Username (with auto-detection from Chrome profiles / `/me` session, plus `-y` / `--non-interactive` and `--kaggle-user` CLI flags).
+   - Captures 2x-DPI Google Chrome screenshots of the live Kaggle dataset page and all Modules A–H code + execution outputs.
+4. **Executed Notebook, PDF & Word Deliverables (`notebook_generator.py`, `pdf_report_generator.py`, `word_report_generator.py`):**
+   - Generates and executes `Notebook/Complete_EDA_and_Data_Engineering.ipynb` sequentially, and compiles both `Report/Final_Technical_Report.pdf` and `Report/Final_Technical_Report.docx`.
+
+```bash
+# Run Suite B (interactive username/author prompt + PC Chrome captures + Notebook + PDF + Word):
+python automation_eda/run_assignment_automation.py
+
+# Or run non-interactively with explicit handle:
+python automation_eda/run_assignment_automation.py --author "Your Name" --kaggle-user your_kaggle_id -y
+```
+
+See [automation_eda/README.md](automation_eda/README.md) and [Internship_Assignment_01/README.md](Internship_Assignment_01/README.md) for full details.
 
 ---
 
@@ -291,6 +317,24 @@ output/
 │   ├── assign3_boosting_loss.png
 │   └── assign3_feature_importance_top15.png
 └── ML_Assignments_Automated_Report.docx
+```
+
+And upon running `python automation_eda/run_assignment_automation.py`:
+
+```text
+Internship_Assignment_01/
+├── Dataset/
+│   ├── Original_Dataset.csv                  # Immutable raw Kaggle dataset (119,390 x 32)
+│   └── Cleaned_Dataset.csv                   # Deduplicated & cleaned dataset (87,225 x 33)
+├── Notebook/
+│   └── Complete_EDA_and_Data_Engineering.ipynb  # Executed notebook (Modules A-H, Q1-Q48)
+├── Visualizations/
+│   ├── 00_workflow_diagram.png ... 12_baseline_model_confusion_roc.png
+│   └── chrome_screenshots/                   # Live Kaggle + PC Chrome code/output captures
+├── Report/
+│   ├── Final_Technical_Report.pdf            # Publication-grade PDF report
+│   └── Final_Technical_Report.docx           # Editable Word (.docx) report
+└── README.md
 ```
 
 ---
