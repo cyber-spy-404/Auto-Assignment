@@ -275,27 +275,9 @@ class PCChromeScreenshotter:
     margin: 0 auto;
     background: #FFFFFF;
     border: 1px solid #CBD5E1;
-    border-radius: 10px;
+    border-radius: 8px;
     overflow: hidden;
-    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
-  }}
-  .nb-header {{
-    background: #1B365D;
-    color: #FFFFFF;
-    padding: 10px 18px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-size: 12.5px;
-    font-weight: 600;
-  }}
-  .nb-badge {{
-    background: #0D9488;
-    color: #FFFFFF;
-    padding: 3px 10px;
-    border-radius: 999px;
-    font-size: 11px;
-    font-weight: 700;
+    box-shadow: 0 4px 10px rgba(15, 23, 42, 0.05);
   }}
   .code-box {{
     background: #F8FAFC;
@@ -379,10 +361,6 @@ class PCChromeScreenshotter:
 </head>
 <body>
   <div class="nb-card" id="capture-target">
-    <div class="nb-header">
-      <span>{html.escape(section_label)} — Jupyter/Chrome Verified Execution ({html.escape(author_display)})</span>
-      <span class="nb-badge">✓ Executed on PC Chrome</span>
-    </div>
     <div class="code-box"><span class="in-prompt">In [{cell_num}]:</span>{html.escape(code.strip())}</div>
     <div class="out-box">
       {output_html}

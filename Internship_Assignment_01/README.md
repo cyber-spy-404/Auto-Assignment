@@ -5,7 +5,7 @@
 **Dataset:** [Hotel Booking Demand](https://www.kaggle.com/datasets/jessemostipak/hotel-booking-demand)  
 **Original Authors:** Jesse Mostipak (Original study: Nuno Antonio, Ana Almeida, & Luis Nunes, 2019)  
 **License:** Attribution 4.0 International (CC BY 4.0)  
-**Download Date:** 2026-11-30  
+**Download Date:** 2026-12-02  
 
 ---
 

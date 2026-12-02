@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Code Style: Black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
 
-A modular, cross-platform Python automation suite designed to execute the full data science, data engineering, EDA, machine learning, and reporting pipelines for **ML Assignments 1, 2, and 3 (Centre for Intelligent Systems)** AND **Assignment 01: Data Engineering, EDA & Machine Learning Readiness** (`docs/Internship_Assignment_01_Data_Engineering_EDA.pdf`) on **any machine** (Windows, Linux, or macOS) with zero external proprietary dependencies.
+A modular, cross-platform Python automation suite designed to execute the full data science, data engineering, EDA, predictive maintenance, machine learning, and reporting pipelines for **ML Assignments 1, 2, and 3 (Centre for Intelligent Systems)**, **Assignment 01: Data Engineering, EDA & Machine Learning Readiness** (`docs/Internship_Assignment_01_Data_Engineering_EDA.pdf`), AND **Smart Manufacturing: Predictive Maintenance & Operational Decision Policy** (`docs/Smart_Manufacturing_Seminar_Coding_Challenge_and_Exam_Key.docx`) on **any machine** (Windows, Linux, or macOS) with zero external proprietary dependencies.
 
 ---
 
@@ -56,6 +56,26 @@ python automation_eda/run_assignment_automation.py --author "Your Name" --kaggle
 ```
 
 See [automation_eda/README.md](automation_eda/README.md) and [Internship_Assignment_01/README.md](Internship_Assignment_01/README.md) for full details.
+
+### Suite C — Smart Manufacturing Predictive Maintenance & Decision Policy (`automation_smart_mfg/run_smart_mfg_automation.py`)
+Reproduces and compiles **Part 1 (Coding Challenge Tasks A–D)** and **Part 2 (Pen-and-Paper Exam Q1–Q2)** from `docs/Smart_Manufacturing_Seminar_Coding_Challenge_and_Exam_Key.docx` & `docs/Instructor_Evaluation_Guide.ipynb` on the **UCI AI4I 2020 Predictive Maintenance** dataset (`10,000 × 14`):
+
+1. **Task A & B (`data_acquisition.py`, `smart_mfg_engine.py`):**
+   - Verifies 0 missing values & 0 duplicates, removes leakage fields (`UDI`, `Product ID`, `TWF`–`RNF`), engineers `Temp diff [K]` and `Mechanical Power [W]`, and compares Logistic Regression, Random Forest, and XGBoost sorted by **PR-AUC** (`XGBoost PR-AUC = 0.8775`, `ROC-AUC = 0.9752`).
+2. **Task C, Task D & Part 2 Verification:**
+   - Sweeps decision thresholds `0.10`–`0.90` (optimal `0.30` = `INR 742,500` vs. default `0.50` = `INR 852,500`, saving `INR 110,000`), plots feature importances, and verifies Part 2 Q1–Q2 calculations.
+3. **Headerless PC Chrome Captures, Notebook, PDF & Word Deliverables:**
+   - Captures clean, headerless `In [k]:` cell screenshots (`chrome_capture.py`) plus the live UCI dataset page, executes `Notebook/Smart_Manufacturing_Solution.ipynb`, and compiles both `Report/Smart_Manufacturing_Assignment_Report.pdf` and `Report/Smart_Manufacturing_Assignment_Report.docx`.
+
+```bash
+# Run Suite C (interactive author prompt + PC Chrome captures + Notebook + PDF + Word):
+python automation_smart_mfg/run_smart_mfg_automation.py
+
+# Or run non-interactively:
+python automation_smart_mfg/run_smart_mfg_automation.py --author "Your Name" -y
+```
+
+See [automation_smart_mfg/README.md](automation_smart_mfg/README.md) and [Smart_Manufacturing_Assignment/README.md](Smart_Manufacturing_Assignment/README.md) for full details.
 
 ---
 
@@ -334,6 +354,23 @@ Internship_Assignment_01/
 ├── Report/
 │   ├── Final_Technical_Report.pdf            # Publication-grade PDF report
 │   └── Final_Technical_Report.docx           # Editable Word (.docx) report
+└── README.md
+```
+
+And upon running `python automation_smart_mfg/run_smart_mfg_automation.py`:
+
+```text
+Smart_Manufacturing_Assignment/
+├── Dataset/
+│   └── ai4i2020.csv                          # UCI AI4I 2020 dataset (10,000 x 14)
+├── Notebook/
+│   └── Smart_Manufacturing_Solution.ipynb    # Executed notebook (Part 1 Tasks A-D + Part 2 Q1-Q2)
+├── Visualizations/
+│   ├── 01_task_a_domain_features.png ... 05_part2_q2_tradeoff.png
+│   └── chrome_screenshots/                   # Live UCI + clean headerless PC Chrome captures
+├── Report/
+│   ├── Smart_Manufacturing_Assignment_Report.pdf
+│   └── Smart_Manufacturing_Assignment_Report.docx
 └── README.md
 ```
 
