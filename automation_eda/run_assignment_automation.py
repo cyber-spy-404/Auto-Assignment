@@ -161,20 +161,16 @@ Internship_Assignment_01/
 
 Install dependencies:
 ```bash
-pip install -r ../automation_eda/requirements.txt
+pip install pandas numpy scikit-learn matplotlib seaborn scipy
 ```
 
 ---
 
 ## Execution Instructions
 
-### Option 1: Run the Executed Jupyter Notebook
-Open `Notebook/Complete_EDA_and_Data_Engineering.ipynb` in **Jupyter Notebook**, **VS Code**, or **Google Colab** and run all cells top-to-bottom.
-
-### Option 2: Reproduce via the Automation Pipeline
-```bash
-python automation_eda/run_assignment_automation.py
-```
+1. Ensure `Dataset/Original_Dataset.csv` is present in the `Dataset/` directory.
+2. Open `Notebook/Complete_EDA_and_Data_Engineering.ipynb` in **Jupyter Notebook**, **JupyterLab**, **VS Code**, or **Google Colab**.
+3. Execute all cells sequentially from top to bottom (**Kernel → Restart & Run All**). This reproduces all data quality checks, generates `Dataset/Cleaned_Dataset.csv`, displays all 10+ visualizations, and evaluates the baseline ML models.
 
 ---
 

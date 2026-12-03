@@ -246,7 +246,7 @@ class ReportBuilder:
 
         p = cell.paragraphs[0]
         p.paragraph_format.space_after = Pt(3)
-        r_tag = p.add_run(f"AUTOMATED PIPELINE BRIEF  •  {run_hash}  •  {run_ts}\n")
+        r_tag = p.add_run("TECHNICAL ANALYTICAL SUMMARY\n")
         r_tag.font.name = "Calibri"
         r_tag.font.size = Pt(9)
         r_tag.font.bold = True
@@ -1054,7 +1054,7 @@ class ReportBuilder:
         links = kaggle_links or {}
         self.add_h1("SYNTHESIS, ENGINEERING RECOMMENDATIONS & CONCLUSION")
         self.add_p(
-            "This automated technical report completed every analytical task (a–i / a–j) across all three practical machine learning assignments:"
+            "This technical report completed every analytical task (a–i / a–j) across all three practical machine learning assignments:"
         )
         self.add_p(
             "1. Linear Regression & Citations Analysis (Assignment 1): Reproduced Advertising OLS and Stanford Citation pipelines, audited all dataset attributes, "
