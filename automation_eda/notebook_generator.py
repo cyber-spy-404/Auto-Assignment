@@ -340,6 +340,14 @@ print("Ordinal month sample:", ordinal_month_sample)
 print("One-hot encoded sample columns:", onehot_sample)
 print("StandardScaler mean (lead_time, adr):", np.round(std_scaled.mean(axis=0), 4), "| std:", np.round(std_scaled.std(axis=0), 4))
 print("MinMaxScaler min/max:", np.round(mm_scaled.min(axis=0), 4), np.round(mm_scaled.max(axis=0), 4))
+
+# Visualization 10: Before-and-After Cleaning Row Count Comparison
+fig, ax = plt.subplots(figsize=(7.5, 3.2))
+ax.bar(["Original Raw", "Cleaned (Deduplicated)"], [len(df_raw), len(df_clean)], color=["#64748B", "#0D9488"], width=0.45)
+ax.set_title("Vis 10 (Q14/Q18): Dataset Row Count Before vs. After Cleaning")
+ax.set_ylabel("Records")
+fig.tight_layout()
+plt.show()
 """
         )
 

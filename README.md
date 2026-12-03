@@ -33,7 +33,7 @@ Reproduces and compiles the complete analytical, modeling, and empirical verific
    - Operates completely via pure `python-docx` without relying on Microsoft Word COM objects, making it 100% portable across Linux, macOS, and Windows.
 
 ### Suite B — Data Engineering, EDA & ML Readiness (`automation_eda/run_assignment_automation.py`)
-Reproduces and compiles all **48 experimental questions (Modules A–H, Q1–Q48)** required by `docs/Internship_Assignment_01_Data_Engineering_EDA.pdf` on the **Kaggle Hotel Booking Demand** dataset (`119,390 × 32`):
+Reproduces and compiles all **48 experimental questions (Modules A–H, Q1–Q48)** strictly matching Sections 6–7 of `docs/Internship_Assignment_01_Data_Engineering_EDA.pdf` on the **Kaggle Hotel Booking Demand** dataset (`119,390 × 32`):
 
 1. **Automated Data Acquisition & Audit (`data_acquisition.py`):**
    - Preserves `Dataset/Original_Dataset.csv` untouched with SHA-256 checksum & Kaggle provenance metadata (`CC BY 4.0`).
@@ -41,14 +41,12 @@ Reproduces and compiles all **48 experimental questions (Modules A–H, Q1–Q48
 2. **Cleaning, EDA, Outliers & Feature Engineering (`eda_engine.py`):**
    - Exports `Dataset/Cleaned_Dataset.csv` (`87,225 × 33`, zero missing values), performs IQR outlier Winsorization on ADR (`99.5th` percentile = `285.0 EUR`), generates **13 visualizations** (including Q43 Workflow Diagram), and engineers `11` calendar/ratio features.
    - Trains leakage-safe `scikit-learn` `Pipeline` baselines (`LogisticRegression`, `DecisionTreeClassifier`, `RandomForestClassifier` achieving **0.8964 ROC-AUC**).
-3. **Interactive Identity & PC Chrome Capture (`chrome_capture.py`):**
-   - Interactively prompts for Author Name and Kaggle Username (with auto-detection from Chrome profiles / `/me` session, plus `-y` / `--non-interactive` and `--kaggle-user` CLI flags).
-   - Captures 2x-DPI Google Chrome screenshots of the live Kaggle dataset page and all Modules A–H code + execution outputs.
-4. **Executed Notebook, PDF & Word Deliverables (`notebook_generator.py`, `pdf_report_generator.py`, `word_report_generator.py`):**
-   - Generates and executes `Notebook/Complete_EDA_and_Data_Engineering.ipynb` sequentially, and compiles both `Report/Final_Technical_Report.pdf` and `Report/Final_Technical_Report.docx`.
+3. **Interactive Identity, Executed Notebook & PDF Report (`notebook_generator.py`, `pdf_report_generator.py`):**
+   - Interactively prompts for Author Name and Kaggle Username (with `-y` / `--non-interactive`, `--author`, `--kaggle-user` CLI flags).
+   - Executes `Notebook/Complete_EDA_and_Data_Engineering.ipynb` sequentially with 10+ inline visualizations and compiles `Report/Final_Technical_Report.pdf`.
 
 ```bash
-# Run Suite B (interactive username/author prompt + PC Chrome captures + Notebook + PDF + Word):
+# Run Suite B (interactive username/author prompt + Notebook + Visualizations + PDF):
 python automation_eda/run_assignment_automation.py
 
 # Or run non-interactively with explicit handle:
@@ -57,25 +55,21 @@ python automation_eda/run_assignment_automation.py --author "Your Name" --kaggle
 
 See [automation_eda/README.md](automation_eda/README.md) and [Internship_Assignment_01/README.md](Internship_Assignment_01/README.md) for full details.
 
-### Suite C — Smart Manufacturing Predictive Maintenance & Decision Policy (`automation_smart_mfg/run_smart_mfg_automation.py`)
-Reproduces and compiles **Part 1 (Coding Challenge Tasks A–D)** and **Part 2 (Pen-and-Paper Exam Q1–Q2)** from `docs/Smart_Manufacturing_Seminar_Coding_Challenge_and_Exam_Key.docx` & `docs/Instructor_Evaluation_Guide.ipynb` on the **UCI AI4I 2020 Predictive Maintenance** dataset (`10,000 × 14`):
+### Suite C — Smart Manufacturing Coding Challenge (`automation_smart_mfg/run_smart_mfg_automation.py`)
+Reproduces and executes **Part 1 (Coding Challenge Tasks A–D)** from `docs/Smart_Manufacturing_Seminar_Coding_Challenge_and_Exam_Key.docx` & `docs/Instructor_Evaluation_Guide.ipynb` on the **UCI AI4I 2020 Predictive Maintenance** dataset (`10,000 × 14`):
 
-1. **Task A & B (`data_acquisition.py`, `smart_mfg_engine.py`):**
-   - Verifies 0 missing values & 0 duplicates, removes leakage fields (`UDI`, `Product ID`, `TWF`–`RNF`), engineers `Temp diff [K]` and `Mechanical Power [W]`, and compares Logistic Regression, Random Forest, and XGBoost sorted by **PR-AUC** (`XGBoost PR-AUC = 0.8775`, `ROC-AUC = 0.9752`).
-2. **Task C, Task D & Part 2 Verification:**
-   - Sweeps decision thresholds `0.10`–`0.90` (optimal `0.30` = `INR 742,500` vs. default `0.50` = `INR 852,500`, saving `INR 110,000`), plots feature importances, and verifies Part 2 Q1–Q2 calculations.
-3. **Headerless PC Chrome Captures, Notebook, PDF & Word Deliverables:**
-   - Captures clean, headerless `In [k]:` cell screenshots (`chrome_capture.py`) plus the live UCI dataset page, executes `Notebook/Smart_Manufacturing_Solution.ipynb`, and compiles both `Report/Smart_Manufacturing_Assignment_Report.pdf` and `Report/Smart_Manufacturing_Assignment_Report.docx`.
+1. **Tasks A & B:** Verifies 0 missing values & 0 duplicates, removes leakage fields (`UDI`, `Product ID`, `TWF`–`RNF`), engineers `Temp diff [K]` and `Mechanical Power [W]`, and compares Logistic Regression, Random Forest, and XGBoost sorted by **PR-AUC** (`XGBoost PR-AUC = 0.8775`, `ROC-AUC = 0.9752`).
+2. **Tasks C & D:** Sweeps decision thresholds `0.10`–`0.90` (optimal `0.30` = `INR 742,500` vs. default `0.50` = `INR 852,500`, saving `INR 110,000`), plots feature importances, and outputs actionable shop-floor recommendations inside `Smart_Manufacturing_Assignment/Smart_Manufacturing_Solution.ipynb`.
 
 ```bash
-# Run Suite C (interactive author prompt + PC Chrome captures + Notebook + PDF + Word):
+# Run Suite C (interactive student prompt + executed Tasks A-D notebook):
 python automation_smart_mfg/run_smart_mfg_automation.py
 
 # Or run non-interactively:
 python automation_smart_mfg/run_smart_mfg_automation.py --author "Your Name" -y
 ```
 
-See [automation_smart_mfg/README.md](automation_smart_mfg/README.md) and [Smart_Manufacturing_Assignment/README.md](Smart_Manufacturing_Assignment/README.md) for full details.
+See [automation_smart_mfg/README.md](automation_smart_mfg/README.md) for details.
 
 ---
 
@@ -349,11 +343,9 @@ Internship_Assignment_01/
 ├── Notebook/
 │   └── Complete_EDA_and_Data_Engineering.ipynb  # Executed notebook (Modules A-H, Q1-Q48)
 ├── Visualizations/
-│   ├── 00_workflow_diagram.png ... 12_baseline_model_confusion_roc.png
-│   └── chrome_screenshots/                   # Live Kaggle + PC Chrome code/output captures
+│   └── 00_workflow_diagram.png ... 12_baseline_model_confusion_roc.png
 ├── Report/
-│   ├── Final_Technical_Report.pdf            # Publication-grade PDF report
-│   └── Final_Technical_Report.docx           # Editable Word (.docx) report
+│   └── Final_Technical_Report.pdf            # Concise technical report in PDF format
 └── README.md
 ```
 
@@ -361,17 +353,7 @@ And upon running `python automation_smart_mfg/run_smart_mfg_automation.py`:
 
 ```text
 Smart_Manufacturing_Assignment/
-├── Dataset/
-│   └── ai4i2020.csv                          # UCI AI4I 2020 dataset (10,000 x 14)
-├── Notebook/
-│   └── Smart_Manufacturing_Solution.ipynb    # Executed notebook (Part 1 Tasks A-D + Part 2 Q1-Q2)
-├── Visualizations/
-│   ├── 01_task_a_domain_features.png ... 05_part2_q2_tradeoff.png
-│   └── chrome_screenshots/                   # Live UCI + clean headerless PC Chrome captures
-├── Report/
-│   ├── Smart_Manufacturing_Assignment_Report.pdf
-│   └── Smart_Manufacturing_Assignment_Report.docx
-└── README.md
+└── Smart_Manufacturing_Solution.ipynb        # Executed notebook (Tasks A-D)
 ```
 
 ---

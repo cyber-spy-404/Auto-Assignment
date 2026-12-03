@@ -166,7 +166,7 @@ class TechnicalPDFReportBuilder:
         canvas.drawRightString(A4[0] - 0.8 * inch, 0.48 * inch, f"Page {doc.page}")
         canvas.restoreState()
 
-    def build(self, results: Dict[str, Any], chrome_shots: Dict[str, str]) -> str:
+    def build(self, results: Dict[str, Any]) -> str:
         """Assembles the complete PDF report and writes it to disk."""
         meta = results["metadata"]
         ma = results["module_a"]
@@ -221,12 +221,6 @@ class TechnicalPDFReportBuilder:
                 f"baseline pipelines achieving <b>{mg['eval_table'].iloc[-1]['ROC_AUC']:.4f} ROC-AUC</b> (Random Forest)."
             )
         )
-        self._add_figure(
-            story,
-            chrome_shots.get("live_kaggle"),
-            "Figure 0A: Authentic PC Google Chrome capture of the live Kaggle dataset page (jessemostipak/hotel-booking-demand).",
-            max_h=3.2 * inch,
-        )
         story.append(PageBreak())
 
         # -------------------- MODULE H (Q43) WORKFLOW & MODULE A --------------------
@@ -256,12 +250,6 @@ class TechnicalPDFReportBuilder:
         story.append(self._p("<b>Q5: Condensed Attribute Taxonomy & Data Dictionary</b>", "H2"))
         dd_rows = [[r["Attribute"], r["Attribute_Type"], r["Description"]] for _, r in ma["data_dict"].head(16).iterrows()]
         story.append(self._styled_table(["Attribute", "Type", "Description"], dd_rows, [1.85 * inch, 1.65 * inch, 3.2 * inch]))
-        self._add_figure(
-            story,
-            chrome_shots.get("module_a"),
-            "Figure 2: PC Chrome capture of Module A execution output (dataset load, shape, head/tail preview).",
-            max_h=3.4 * inch,
-        )
         story.append(PageBreak())
 
         # -------------------- MODULE B: DATA QUALITY ASSESSMENT --------------------
@@ -289,8 +277,7 @@ class TechnicalPDFReportBuilder:
             ["Data-Type Correctness", "children/agent/company typed as float64; reservation_status_date typed as raw string."],
         ]
         story.append(self._styled_table(["Q11 Quality Dimension", "Observed Issues"], q11_rows, [1.8 * inch, 4.9 * inch]))
-        self._add_figure(story, figs.get("missing_audit"), "Figure 3 (Q7–Q10): Missing value percentages and structural anomaly counts.", max_h=2.8 * inch)
-        self._add_figure(story, chrome_shots.get("module_b"), "Figure 4: PC Chrome capture of Module B data quality audit code and outputs.", max_h=3.0 * inch)
+        self._add_figure(story, figs.get("missing_audit"), "Figure 2 (Q7–Q10): Missing value percentages and structural anomaly counts.", max_h=3.0 * inch)
         story.append(PageBreak())
 
         # -------------------- MODULE C: DATA CLEANING & PREPROCESSING --------------------
@@ -316,8 +303,7 @@ class TechnicalPDFReportBuilder:
                 f"StandardScaler centers numericals (mean={mc['std_scaled_means']}, std={mc['std_scaled_stds']}), while MinMaxScaler maps to [0, 1] (fit strictly on training folds in Module G)."
             )
         )
-        self._add_figure(story, figs.get("cleaning_comparison"), "Figure 5 (Q14, Q18): Dataset row counts across cleaning stages & target balance preservation.", max_h=2.7 * inch)
-        self._add_figure(story, chrome_shots.get("module_c"), "Figure 6: PC Chrome capture of Module C preprocessing execution.", max_h=3.2 * inch)
+        self._add_figure(story, figs.get("cleaning_comparison"), "Figure 3 (Q14, Q18): Dataset row counts across cleaning stages & target balance preservation.", max_h=3.0 * inch)
         story.append(PageBreak())
 
         # -------------------- MODULE D: EXPLORATORY DATA ANALYSIS --------------------
@@ -336,13 +322,13 @@ class TechnicalPDFReportBuilder:
             desc_rows,
             [1.65 * inch, 0.62 * inch, 0.62 * inch, 0.62 * inch, 0.56 * inch, 0.56 * inch, 0.56 * inch, 0.66 * inch, 0.65 * inch],
         ))
-        self._add_figure(story, figs.get("univariate_hist"), "Figure 7 (Q20): Univariate histograms & KDE for lead_time, adr, stays_in_week_nights, and special requests.", max_h=3.1 * inch)
-        self._add_figure(story, figs.get("categorical_freq"), "Figure 8 (Q21): Categorical frequency distributions across hotel, market_segment, deposit_type, and customer_type.", max_h=3.1 * inch)
+        self._add_figure(story, figs.get("univariate_hist"), "Figure 4 (Q20): Univariate histograms & KDE for lead_time, adr, stays_in_week_nights, and special requests.", max_h=3.1 * inch)
+        self._add_figure(story, figs.get("categorical_freq"), "Figure 5 (Q21): Categorical frequency distributions across hotel, market_segment, deposit_type, and customer_type.", max_h=3.1 * inch)
         story.append(PageBreak())
 
-        self._add_figure(story, figs.get("bivariate"), "Figure 9 (Q22): Bivariate relationships (lead_time, deposit_type, special requests vs cancellation; lead_time vs ADR scatter).", max_h=2.75 * inch)
-        self._add_figure(story, figs.get("correlation_heatmap"), "Figure 10 (Q23): Pearson correlation heatmap. Correlation measures linear association and does not imply causation due to confounding (e.g., hotel type & season).", max_h=2.75 * inch)
-        self._add_figure(story, figs.get("multivariate"), "Figure 11 (Q24): Multivariate seasonal ADR trajectory & market_segment x hotel cancellation heatmap.", max_h=2.2 * inch)
+        self._add_figure(story, figs.get("bivariate"), "Figure 6 (Q22): Bivariate relationships (lead_time, deposit_type, special requests vs cancellation; lead_time vs ADR scatter).", max_h=2.75 * inch)
+        self._add_figure(story, figs.get("correlation_heatmap"), "Figure 7 (Q23): Pearson correlation heatmap. Correlation measures linear association and does not imply causation due to confounding (e.g., hotel type & season).", max_h=2.75 * inch)
+        self._add_figure(story, figs.get("multivariate"), "Figure 8 (Q24): Multivariate seasonal ADR trajectory & market_segment x hotel cancellation heatmap.", max_h=2.2 * inch)
         story.append(
             self._callout(
                 "<b>Q26 Key EDA Patterns:</b> (1) Canceled bookings have substantially higher <code>lead_time</code> than completed stays; "
@@ -373,8 +359,7 @@ class TechnicalPDFReportBuilder:
                 f"(Mean: {me['adr_before_mean']} → {me['adr_after_mean']} EUR, Std: {me['adr_before_std']} → {me['adr_after_std']} EUR). Valid long <code>lead_time</code> values are retained."
             )
         )
-        self._add_figure(story, figs.get("outlier_before_after"), "Figure 12 (Q28, Q30): ADR box plots before vs. after 99.5th-percentile Winsorization.", max_h=2.5 * inch)
-        self._add_figure(story, chrome_shots.get("module_e"), "Figure 13: PC Chrome capture of Module E IQR outlier audit & treatment.", max_h=3.0 * inch)
+        self._add_figure(story, figs.get("outlier_before_after"), "Figure 9 (Q28, Q30): ADR box plots before vs. after 99.5th-percentile Winsorization.", max_h=3.0 * inch)
         story.append(PageBreak())
 
         # -------------------- MODULE F: FEATURE ENGINEERING & SELECTION --------------------
@@ -390,8 +375,7 @@ class TechnicalPDFReportBuilder:
         )
         fs_rows = [[r["Feature"], f"{r['Mutual_Info']:.4f}", f"{r['ANOVA_F']:,.1f}"] for _, r in mf["feature_selection_top15"].head(12).iterrows()]
         story.append(self._styled_table(["Top Ranked Feature (Q34 - Train Fold)", "Mutual Info", "ANOVA F-Stat"], fs_rows, [3.1 * inch, 1.8 * inch, 1.8 * inch]))
-        self._add_figure(story, figs.get("feature_selection"), "Figure 14 (Q34): Top 15 features ranked by Mutual Information on the training fold.", max_h=2.8 * inch)
-        self._add_figure(story, chrome_shots.get("module_f"), "Figure 15: PC Chrome capture of Module F feature engineering & selection.", max_h=2.8 * inch)
+        self._add_figure(story, figs.get("feature_selection"), "Figure 10 (Q34): Top 15 features ranked by Mutual Information on the training fold.", max_h=3.2 * inch)
         story.append(PageBreak())
 
         # -------------------- MODULE G & H: ML READINESS, CONCLUSION & LIMITATIONS --------------------
@@ -408,8 +392,7 @@ class TechnicalPDFReportBuilder:
             for _, r in mg["eval_table"].iterrows()
         ]
         story.append(self._styled_table(["Q39–Q40 Model", "Accuracy", "Precision", "Recall", "F1-Score", "ROC-AUC"], eval_rows, [2.2 * inch, 0.9 * inch, 0.9 * inch, 0.9 * inch, 0.9 * inch, 0.9 * inch]))
-        self._add_figure(story, figs.get("model_evaluation"), "Figure 16 (Q40): Random Forest confusion matrix and multi-model ROC-AUC comparison.", max_h=2.35 * inch)
-        self._add_figure(story, chrome_shots.get("module_g"), "Figure 17: PC Chrome capture of Module G baseline model training & evaluation.", max_h=2.4 * inch)
+        self._add_figure(story, figs.get("model_evaluation"), "Figure 11 (Q40): Random Forest confusion matrix and multi-model ROC-AUC comparison.", max_h=3.0 * inch)
 
         story.append(self._p("<b>Q45, Q47 & Q48: Environment, Conclusion & Limitations</b>", "H2"))
         story.append(
